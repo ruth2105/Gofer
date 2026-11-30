@@ -100,6 +100,14 @@ class ScholarshipPublicApiTests(APITestCase):
         self.assertEqual(response.data['results'][0]['slug'], published.slug)
         self.assertIsNotNone(published.published_at)
 
+    def test_browser_html_accept_header_does_not_break_public_list(self):
+        response = self.client.get(
+            '/api/v1/scholarships/',
+            HTTP_ACCEPT='text/html',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
     def test_public_detail_hides_unpublished_scholarship(self):
         unpublished = self.create_scholarship(
             'Private draft',
