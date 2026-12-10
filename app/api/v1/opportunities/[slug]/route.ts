@@ -16,7 +16,10 @@ export async function GET(
 
     return NextResponse.json({
       ...program,
-      short_description: program.description.slice(0, 500),
+      short_description: (
+        'Official Erasmus Mundus programme reference. Check the programme website for current '
+        + 'funding, eligibility, and application details.'
+      ),
       organization: 'European Education and Culture Executive Agency (EACEA)',
       country: '',
       location: '',

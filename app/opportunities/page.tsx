@@ -14,7 +14,6 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
   api,
-  CountryApiRecord,
   OpportunityApiRecord,
   PaginatedResponse,
 } from '@/lib/api/client';
@@ -37,13 +36,8 @@ const CATEGORY_OPTIONS: Array<{
 
 type OpportunityFilters = {
   search: string;
-  country: string;
   category: OpportunityApiRecord['category'] | '';
   level: OpportunityApiRecord['level'] | '';
-  nationality: string;
-  funding: OpportunityApiRecord['compensation_status'] | '';
-  employment_type: OpportunityApiRecord['employment_type'] | '';
-  work_mode: OpportunityApiRecord['work_mode'] | '';
   ordering: string;
 };
 
@@ -67,28 +61,16 @@ export default function OpportunitiesPage({
   category?: 'JOB' | 'INTERNSHIP';
 }) {
   const [results, setResults] = useState<PaginatedResponse<OpportunityApiRecord> | null>(null);
-  const [countries, setCountries] = useState<CountryApiRecord[]>([]);
-  const [countryError, setCountryError] = useState('');
   const [filters, setFilters] = useState<OpportunityFilters>({
     search: '',
-    country: '',
     category: category ?? '',
     level: '',
-    nationality: '',
-    funding: '',
-    employment_type: '',
-    work_mode: '',
-    ordering: 'application_deadline',
+    ordering: 'title',
   });
   const [searchInput, setSearchInput] = useState('');
-  const [countryInput, setCountryInput] = useState('');
   const [categoryInput, setCategoryInput] = useState<OpportunityFilters['category']>(category ?? '');
   const [levelInput, setLevelInput] = useState<OpportunityFilters['level']>('');
-  const [nationalityInput, setNationalityInput] = useState('');
-  const [fundingInput, setFundingInput] = useState<OpportunityFilters['funding']>('');
-  const [employmentTypeInput, setEmploymentTypeInput] = useState<OpportunityFilters['employment_type']>('');
-  const [workModeInput, setWorkModeInput] = useState<OpportunityFilters['work_mode']>('');
-  const [orderingInput, setOrderingInput] = useState('application_deadline');
+  const [orderingInput, setOrderingInput] = useState('title');
   const [page, setPage] = useState(1);
   const [requestKey, setRequestKey] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -97,33 +79,11 @@ export default function OpportunitiesPage({
 
   useEffect(() => {
     let active = true;
-    api.countries.list()
-      .then((records) => {
-        if (active) setCountries(records);
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setCountryError(getApiErrorMessage(error, 'Country suggestions could not be loaded.'));
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
     api.opportunities.list({
       page,
       search: filters.search || undefined,
-      country: filters.country || undefined,
       category: filters.category || undefined,
       level: filters.level || undefined,
-      nationality: filters.nationality || undefined,
-      funding: filters.funding || undefined,
-      employment_type: filters.employment_type || undefined,
-      work_mode: filters.work_mode || undefined,
       ordering: filters.ordering || undefined,
     })
       .then((response) => {
@@ -147,13 +107,8 @@ export default function OpportunitiesPage({
     event.preventDefault();
     setFilters({
       search: searchInput.trim(),
-      country: countryInput.trim(),
       category: category ?? categoryInput,
       level: levelInput,
-      nationality: nationalityInput.trim(),
-      funding: fundingInput,
-      employment_type: employmentTypeInput,
-      work_mode: workModeInput,
       ordering: orderingInput,
     });
     setPage(1);
@@ -164,24 +119,14 @@ export default function OpportunitiesPage({
 
   const clearFilters = () => {
     setSearchInput('');
-    setCountryInput('');
     setCategoryInput(category ?? '');
     setLevelInput('');
-    setNationalityInput('');
-    setFundingInput('');
-    setEmploymentTypeInput('');
-    setWorkModeInput('');
-    setOrderingInput('application_deadline');
+    setOrderingInput('title');
     setFilters({
       search: '',
-      country: '',
       category: category ?? '',
       level: '',
-      nationality: '',
-      funding: '',
-      employment_type: '',
-      work_mode: '',
-      ordering: 'application_deadline',
+      ordering: 'title',
     });
     setPage(1);
     setLoading(true);
@@ -215,10 +160,10 @@ export default function OpportunitiesPage({
             </h1>
             <p className="mt-4 max-w-2xl text-lg leading-relaxed text-gray-200">
               {category === 'JOB'
-                ? 'Explore verified job opportunities from organizations and employers.'
+                ? 'Job listings are not currently available in the connected official programme catalogue.'
                 : category === 'INTERNSHIP'
-                  ? 'Explore current internships and early-career opportunities.'
-                  : 'Explore programme listings gathered from official sources. Catalogue references are labelled clearly; application status and deadlines must be confirmed on each provider’s site.'}
+                  ? 'Internship listings are not currently available in the connected official programme catalogue.'
+                  : 'Explore the official EACEA Erasmus Mundus programme catalogue. Funding, eligibility, and application dates vary; confirm current details on each programme website.'}
             </p>
           </div>
         </section>
@@ -235,31 +180,6 @@ export default function OpportunitiesPage({
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
-            <div className="lg:col-span-1">
-              <label htmlFor="opportunity-country" className="mb-1.5 block text-sm font-medium text-gray-700">
-                Country
-              </label>
-              <input
-                id="opportunity-country"
-                list="opportunity-countries"
-                value={countryInput}
-                onChange={(event) => setCountryInput(event.target.value)}
-                placeholder="Any country"
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-brand-gold/20"
-              />
-              <datalist id="opportunity-countries">
-                {countries.map((country) => (
-                  <option key={country.code} value={country.name}>
-                    {country.flag_emoji} {country.code}
-                  </option>
-                ))}
-              </datalist>
-              {countryError && (
-                <p className="mt-1 text-sm text-red-700" role="status">
-                  {countryError}
-                </p>
-              )}
-            </div>
             {!category && (
               <Select
                 label="Category"
@@ -285,57 +205,13 @@ export default function OpportunitiesPage({
                 { value: 'ALL_LEVELS', label: 'All levels' },
               ]}
             />
-            <Input
-              label="Nationality (ISO code)"
-              placeholder="ET"
-              maxLength={2}
-              value={nationalityInput}
-              onChange={(event) => setNationalityInput(event.target.value.toUpperCase())}
-            />
             <Select
-              label="Compensation"
-              value={fundingInput}
-              onChange={(event) => setFundingInput(event.target.value as OpportunityFilters['funding'])}
-              options={[
-                { value: '', label: 'Any compensation' },
-                { value: 'PAID', label: 'Paid' },
-                { value: 'UNPAID', label: 'Unpaid' },
-                { value: 'UNKNOWN', label: 'Not confirmed' },
-              ]}
-            />
-            <Select
-              label="Employment type"
-              value={employmentTypeInput}
-              onChange={(event) => setEmploymentTypeInput(event.target.value as OpportunityFilters['employment_type'])}
-              options={[
-                { value: '', label: 'Any employment type' },
-                { value: 'FULL_TIME', label: 'Full time' },
-                { value: 'PART_TIME', label: 'Part time' },
-                { value: 'CONTRACT', label: 'Contract' },
-                { value: 'TEMPORARY', label: 'Temporary' },
-                { value: 'OTHER', label: 'Other' },
-                { value: 'UNKNOWN', label: 'Not confirmed' },
-              ]}
-            />
-            <Select
-              label="Work mode"
-              value={workModeInput}
-              onChange={(event) => setWorkModeInput(event.target.value as OpportunityFilters['work_mode'])}
-              options={[
-                { value: '', label: 'Any work mode' },
-                { value: 'ON_SITE', label: 'On-site' },
-                { value: 'HYBRID', label: 'Hybrid' },
-                { value: 'REMOTE', label: 'Remote' },
-                { value: 'UNKNOWN', label: 'Not confirmed' },
-              ]}
-            />
-            <Select
-              label="Sort by deadline"
+              label="Sort by programme name"
               value={orderingInput}
               onChange={(event) => setOrderingInput(event.target.value)}
               options={[
-                { value: 'application_deadline', label: 'Soonest deadline' },
-                { value: '-application_deadline', label: 'Latest deadline' },
+                { value: 'title', label: 'A to Z' },
+                { value: '-title', label: 'Z to A' },
               ]}
             />
             <Button type="submit" className="w-full lg:w-auto">
@@ -364,15 +240,31 @@ export default function OpportunitiesPage({
               <Button className="mt-4" onClick={retry}>Try again</Button>
             </div>
           ) : !results?.count ? (
-            <FeedbackState
-              variant="empty"
-              title="No opportunities found"
-              description="There are no published listings matching your filters. Try a different search or check back later."
-            />
+            <div>
+              <FeedbackState
+                variant="empty"
+                title={category === 'JOB'
+                  ? 'No job listings are available yet'
+                  : category === 'INTERNSHIP'
+                    ? 'No internship listings are available yet'
+                    : 'No programme listings found'}
+                description={category
+                  ? 'The live catalogue currently provides Erasmus Mundus postgraduate programme references, not job or internship listings.'
+                  : 'No programmes match your search. Try another keyword or clear the filters.'}
+              />
+              {category && (
+                <Link
+                  href="/opportunities"
+                  className="mt-4 inline-flex font-semibold text-primary-700 underline underline-offset-2 hover:text-primary-900"
+                >
+                  Browse current programme references
+                </Link>
+              )}
+            </div>
           ) : (
             <>
               <p className="mb-5 text-sm text-gray-600" aria-live="polite">
-                Showing {results.results.length} of {results.count} published opportunities
+                Showing {results.results.length} of {results.count} official programme references
               </p>
               <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                 {results.results.map((opportunity) => (

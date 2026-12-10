@@ -108,11 +108,10 @@ export async function getErasmusMundusCatalogue(): Promise<ErasmusMundusProgram[
       : slugBase;
     seenSlugs.add(slug);
 
-    const sourceDescription = stripMarkup(readTag(item, 'description'));
-    const notes = (
-      'EACEA catalogue entry only. Scholarship funding and application dates vary by programme; '
-      + 'some listed programmes do not offer an Erasmus Mundus scholarship. Confirm current '
-      + 'eligibility, funding, and deadlines on the programme website.'
+    const description = (
+      'Official Erasmus Mundus catalogue entry. A catalogue listing does not confirm that this '
+      + 'programme currently offers a scholarship or is accepting applications. Confirm current '
+      + 'funding, eligibility, and deadlines with the programme provider.'
     );
 
     const publishedDate = Date.parse(readTag(item, 'pubDate'));
@@ -120,7 +119,7 @@ export async function getErasmusMundusCatalogue(): Promise<ErasmusMundusProgram[
       id: createHash('sha256').update(programUrl).digest('hex').slice(0, 32),
       slug,
       title,
-      description: [sourceDescription, notes].filter(Boolean).join('\n\n'),
+      description,
       programUrl,
       catalogueUrl,
       updatedAt: Number.isNaN(publishedDate)

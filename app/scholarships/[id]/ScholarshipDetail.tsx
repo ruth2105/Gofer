@@ -231,7 +231,9 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                               ? 'Not confirmed'
                               : scholarship.programType === 'GENERAL'
                                 ? 'General scholarship'
-                              : scholarship.programType.replaceAll('_', ' ').toLowerCase()}
+                                : scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                                  ? 'Erasmus Mundus catalogue reference'
+                                  : scholarship.programType.replaceAll('_', ' ').toLowerCase()}
                           </dd>
                         </div>
                         <div>
@@ -430,7 +432,11 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                       </section>
                     )}
                     <section>
-                      <h3 className="text-xl font-semibold text-gray-900 mb-3">Verified sources</h3>
+                      <h3 className="text-xl font-semibold text-gray-900 mb-3">
+                        {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                          ? 'Official catalogue source'
+                          : 'Verified sources'}
+                      </h3>
                       {scholarship.verifiedSources && scholarship.verifiedSources.length > 0 ? (
                         <ul className="space-y-2">
                           {scholarship.verifiedSources.map((source) => (
@@ -445,7 +451,10 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                                 <ExternalLink size={15} aria-hidden="true" />
                               </a>
                               <p className="text-sm text-gray-600">
-                                Verified {new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(source.verified_at))}
+                                {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                                  ? 'Feed entry date: '
+                                  : 'Verified '}
+                                {new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(source.verified_at))}
                               </p>
                             </li>
                           ))}
@@ -467,7 +476,7 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                   <CardHeader>
                     <CardTitle className="text-lg">
                       {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
-                        ? 'Check programme details'
+                        ? 'Programme information'
                         : 'Ready to Apply?'}
                     </CardTitle>
                   </CardHeader>
@@ -552,7 +561,9 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                     </ul>
                     <Link href="/contact" className="block mt-4">
                       <Button variant="primary" className="w-full" size="sm">
-                        Contact Us About This Scholarship
+                        {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                          ? 'Contact Us About This Programme'
+                          : 'Contact Us About This Scholarship'}
                       </Button>
                     </Link>
                   </CardContent>

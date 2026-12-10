@@ -270,7 +270,7 @@ export default function HomePage() {
                     <CardContent>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <p className="text-gray-500 mb-1">Coverage</p>
+                          <p className="text-gray-500 mb-1">Funding information</p>
                           <p className="font-semibold text-gray-900">{scholarship.amount}</p>
                         </div>
                         <div>

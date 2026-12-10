@@ -151,7 +151,11 @@ export default function OpportunityDetail({ slug }: { slug: string }) {
                   </p>
                 )}
                 <section>
-                  <h2 className="mb-2 text-xl font-semibold text-gray-900">About this opportunity</h2>
+                  <h2 className="mb-2 text-xl font-semibold text-gray-900">
+                    {opportunity.listing_type === 'CATALOGUE_REFERENCE'
+                      ? 'About this programme'
+                      : 'About this opportunity'}
+                  </h2>
                   <p className="whitespace-pre-line leading-relaxed text-gray-700">
                     {opportunity.description}
                   </p>
@@ -304,7 +308,11 @@ export default function OpportunityDetail({ slug }: { slug: string }) {
                   </>
                 )}
                 <section>
-                  <h2 className="text-lg font-semibold text-gray-900">Verified sources</h2>
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    {opportunity.listing_type === 'CATALOGUE_REFERENCE'
+                      ? 'Official catalogue source'
+                      : 'Verified sources'}
+                  </h2>
                   {opportunity.verified_sources.length ? (
                     <ul className="mt-2 space-y-2">
                       {opportunity.verified_sources.map((source) => (
@@ -319,7 +327,8 @@ export default function OpportunityDetail({ slug }: { slug: string }) {
                             <ExternalLink size={15} aria-hidden="true" />
                           </a>
                           <p className="text-sm text-gray-600">
-                            Verified {new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(source.verified_at))}
+                            {opportunity.listing_type === 'CATALOGUE_REFERENCE' ? 'Feed entry date: ' : 'Verified '}
+                            {new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(source.verified_at))}
                           </p>
                         </li>
                       ))}
