@@ -6,3 +6,7 @@ class StudentsConfig(AppConfig):
     name = 'apps.students'
     label = 'students'
     verbose_name = 'Student Profiles'
+
+    def ready(self):
+        """Import signal handlers when Django starts."""
+        import apps.students.signals  # noqa: F401

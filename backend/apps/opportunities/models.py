@@ -166,6 +166,16 @@ class OpportunitySource(models.Model):
         validators=[URLValidator(schemes=['http', 'https'])],
     )
 
+    collection_config = models.JSONField(
+        default=dict,
+        blank=True,
+        validators=[validate_payload],
+        help_text=(
+            'Collector options. Scholarship feeds must set target=scholarship; '
+            'JSON feeds may also define items_path and field mappings.'
+        ),
+    )
+
     is_active = models.BooleanField(default=False)
 
     collection_interval_hours = models.PositiveIntegerField(
@@ -863,6 +873,13 @@ class OpportunitySourceRecord(models.Model):
             models.Index(fields=['identity_fingerprint']),
         ]
 
+    @property
+    def record_kind(self):
+        if not isinstance(self.source_payload, dict):
+            return 'UNKNOWN'
+        kind = self.source_payload.get('record_kind', 'SCHOLARSHIP')
+        return kind if kind in ('SCHOLARSHIP', 'PROGRAM_REFERENCE') else 'UNKNOWN'
+
     def clean(self):
         self.official_source_url = normalize_url(
             self.official_source_url
@@ -885,6 +902,20 @@ class OpportunitySourceRecord(models.Model):
             raise ValidationError(
                 'A source record cannot link to both a scholarship and an opportunity.'
             )
+
+        if self.record_kind == 'UNKNOWN':
+            raise ValidationError({
+                'source_payload': 'Source record kind is invalid.'
+            })
+
+        if self.record_kind == 'PROGRAM_REFERENCE' and (
+            self.scholarship_id or self.opportunity_id
+        ):
+            raise ValidationError({
+                'source_payload': (
+                    'Program references cannot link to a public opportunity.'
+                )
+            })
 
         if self.pk:
             previous = OpportunitySourceRecord.objects.filter(
@@ -915,7 +946,11 @@ class OpportunitySourceRecord(models.Model):
                     'Verified records require a verification time and verifying user.'
                 )
 
-            if not self.scholarship_id and not self.opportunity_id:
+            if (
+                not self.scholarship_id
+                and not self.opportunity_id
+                and self.record_kind != 'PROGRAM_REFERENCE'
+            ):
                 raise ValidationError(
                     'Verified records must be linked to a scholarship or opportunity.'
                 )

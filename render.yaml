@@ -1,29 +1,11 @@
-databases:
-  - name: gofere-db
-    databaseName: gofere
-    user: gofere
-    plan: free
-
 services:
-  - type: web
-    name: gofere-web-preview
-    runtime: node
-    plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm run start
-    envVars:
-      - key: NEXT_PUBLIC_API_URL
-        value: https://gofere-api-ruth2105.onrender.com
-      - key: NEXT_PUBLIC_SITE_URL
-        value: https://gofere.vercel.app
-
   - type: web
     name: gofere-api-ruth2105
     runtime: python
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements/production.txt && python manage.py collectstatic --no-input
-    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /api/v1/health/
     envVars:
       - key: PYTHON_VERSION
@@ -31,25 +13,25 @@ services:
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
       - key: SECRET_KEY
-        generateValue: true
+        sync: false
       - key: DATABASE_URL
-        fromDatabase:
-          name: gofere-db
-          property: connectionString
+        sync: false
       - key: ALLOWED_HOSTS
         value: gofere-api-ruth2105.onrender.com
       - key: CORS_ALLOWED_ORIGINS
-        value: https://gofere-web-preview.onrender.com,https://gofere.vercel.app
+        value: https://gofergxam.vercel.app
       - key: CSRF_TRUSTED_ORIGINS
-        value: https://gofere-api-ruth2105.onrender.com,https://gofere-web-preview.onrender.com,https://gofere.vercel.app
+        value: https://gofergxam.vercel.app
       - key: GOFER_FRONTEND_URL
-        value: https://gofere.vercel.app
+        value: https://gofergxam.vercel.app
       # ⚠️ PRODUCTION DEPLOYMENT CHECKLIST - UPDATE THESE VALUES BEFORE DEPLOYING ⚠️
       
       # EMAIL CONFIGURATION
       # Using Brevo for transactional emails (recommended - 300 free emails/day)
       # REQUIRED: Add BREVO_API_KEY via Render Dashboard before deployment
       # Get API key from: https://app.brevo.com/settings/keys/api
+      - key: BREVO_API_KEY
+        sync: false
       - key: EMAIL_BACKEND
         value: config.email_backends.brevo.BrevoEmailBackend
       - key: GOFER_EMAIL_FROM
@@ -64,7 +46,7 @@ services:
       # WARNING: Files will be deleted on deployment/restart
       # RECOMMENDED: Configure R2 storage via Render Dashboard for production
       - key: STORAGE_BACKEND
-        value: LOCAL
+        sync: false
       
       # TO ENABLE R2 STORAGE: Add these via Render Dashboard -> Environment tab
       # Get credentials from: Cloudflare R2 dashboard
@@ -93,3 +75,43 @@ services:
       #   value: production
       # - key: SENTRY_TRACES_SAMPLE_RATE
       #   value: 0.1
+
+  - type: cron
+    name: gofer-opportunity-collector
+    runtime: python
+    schedule: "0 */6 * * *"
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements/production.txt
+    startCommand: python manage.py collect_scholarship_sources --due-only && python manage.py collect_opportunity_sources --due-only
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        value: gofere-api-ruth2105.onrender.com
+
+  - type: cron
+    name: gofer-opportunity-maintenance
+    runtime: python
+    schedule: "15 0 * * *"
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements/production.txt
+    startCommand: python manage.py maintain_opportunities
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        value: gofere-api-ruth2105.onrender.com

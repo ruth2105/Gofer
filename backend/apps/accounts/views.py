@@ -191,6 +191,37 @@ class EmailVerificationView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'auth_verify'
 
+    def get(self, request):
+        token = request.query_params.get('token', '')
+        if not token:
+            return Response({
+                'status': 'invalid',
+                'error': 'This verification link is invalid.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+        return self._verify(token)
+
+    def _verify(self, token):
+        result = verify_email_token(token)
+        if result == 'verified':
+            return Response({
+                'status': result,
+                'message': 'Your email is verified. You can now sign in.',
+            }, status=status.HTTP_200_OK)
+        if result == 'already_verified':
+            return Response({
+                'status': result,
+                'message': 'This email address has already been verified.',
+            }, status=status.HTTP_200_OK)
+        if result == 'expired':
+            return Response({
+                'status': result,
+                'error': 'This verification link has expired.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'status': 'invalid',
+            'error': 'This verification link is invalid.',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
     @extend_schema(
         tags=['Authentication'],
         summary='Verify an email address',
@@ -203,27 +234,7 @@ class EmailVerificationView(APIView):
     def post(self, request):
         serializer = EmailVerificationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        result = verify_email_token(serializer.validated_data['token'])
-
-        if result == 'verified':
-            return Response({
-                'status': result,
-                'message': 'Your email is verified. You can now sign in.',
-            }, status=status.HTTP_200_OK)
-        if result == 'already_verified':
-            return Response({
-                'status': result,
-                'message': 'This email address has already been verified. You can sign in.',
-            }, status=status.HTTP_200_OK)
-        if result == 'expired':
-            return Response({
-                'status': result,
-                'error': 'This verification link has expired. Request a new one to continue.',
-            }, status=status.HTTP_400_BAD_REQUEST)
-        return Response({
-            'status': 'invalid',
-            'error': 'This verification link is invalid. Request a new one to continue.',
-        }, status=status.HTTP_400_BAD_REQUEST)
+        return self._verify(serializer.validated_data['token'])
 
 
 @method_decorator(csrf_protect, name='dispatch')

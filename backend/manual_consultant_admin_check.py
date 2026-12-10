@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Consultant and Admin Journey Tests
+Manual Consultant and Admin Journey Check
 """
 import os
 import django

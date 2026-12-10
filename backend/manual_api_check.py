@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Quick API test script."""
+"""Quick manual API check script."""
 import os
 import django
 

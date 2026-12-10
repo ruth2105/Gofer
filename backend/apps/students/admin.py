@@ -21,7 +21,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
         ('Contact', {'fields': ('address', 'city', 'residence_country', 'country', 'postal_code')}),
         ('Emergency Contact', {'fields': ('emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship')}),
         ('Education', {'fields': ('current_education_level', 'school_name', 'field_of_study', 'graduation_year', 'gpa')}),
-        ('Study Preferences', {'fields': ('target_countries', 'target_degree_level', 'preferred_fields', 'budget_range')}),
+        ('Study Preferences', {'fields': ('target_countries', 'target_degree_level', 'preferred_fields', 'budget_range', 'funding_preferences')}),
         ('Test Scores', {'fields': ('english_test_type', 'english_test_score', 'gre_score', 'gmat_score', 'sat_score')}),
         ('Status', {'fields': ('profile_completed', 'is_active_applicant', 'reward_points')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at')}),

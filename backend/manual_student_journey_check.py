@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Complete Student Journey Test
+Manual Student Journey Check
 Tests registration → profile → scholarships → eligibility → applications
 """
 import os

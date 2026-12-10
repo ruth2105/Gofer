@@ -160,7 +160,10 @@ class SkillViewSet(viewsets.ModelViewSet):
         profile = get_student_profile(self.request.user)
         
         # Check for duplicate skill names (case-insensitive)
-        skill_name = serializer.validated_data['name']
+        skill_name = (
+            serializer.validated_data.get('skill_name')
+            or serializer.validated_data.get('name')
+        )
         existing = Skill.objects.filter(
             student_profile=profile,
             name__iexact=skill_name
@@ -173,13 +176,14 @@ class SkillViewSet(viewsets.ModelViewSet):
         serializer.save(student_profile=profile)
 
 
-class StudentProfileDetailView(generics.RetrieveAPIView):
+class StudentProfileDetailView(generics.RetrieveUpdateAPIView):
     """
     Retrieve comprehensive student profile including education, experience, and skills.
     """
     
     serializer_class = StudentProfileDetailSerializer
     permission_classes = [permissions.IsAuthenticated, IsStudent]
+    http_method_names = ['get', 'patch', 'head', 'options']
     
     def get_object(self):
         return get_student_profile(self.request.user)

@@ -78,6 +78,18 @@ class ScholarshipCountryValidationMixin:
             'excluded_countries',
         )
 
+    def validate_eligible_residence_countries(self, value):
+        return self.validate_country_codes(
+            value,
+            'eligible_residence_countries',
+        )
+
+    def validate_excluded_residence_countries(self, value):
+        return self.validate_country_codes(
+            value,
+            'excluded_residence_countries',
+        )
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
 
@@ -118,6 +130,37 @@ class ScholarshipCountryValidationMixin:
                 )
             })
 
+        residence_eligibility = attrs.get(
+            'residence_eligibility',
+            getattr(instance, 'residence_eligibility', 'NOT_CONFIRMED'),
+        )
+        eligible_residence_countries = attrs.get(
+            'eligible_residence_countries',
+            getattr(instance, 'eligible_residence_countries', []),
+        )
+        excluded_residence_countries = attrs.get(
+            'excluded_residence_countries',
+            getattr(instance, 'excluded_residence_countries', []),
+        )
+        if residence_eligibility == 'SPECIFIC' and not eligible_residence_countries:
+            raise serializers.ValidationError({
+                'eligible_residence_countries': (
+                    'At least one residence country is required '
+                    'when residence eligibility is SPECIFIC.'
+                )
+            })
+        residence_conflicts = (
+            set(eligible_residence_countries)
+            & set(excluded_residence_countries)
+        )
+        if residence_conflicts:
+            raise serializers.ValidationError({
+                'excluded_residence_countries': (
+                    'A country cannot be both eligible and excluded for residence: '
+                    f'{", ".join(sorted(residence_conflicts))}.'
+                )
+            })
+
         return attrs
 
 
@@ -137,14 +180,40 @@ class ScholarshipListSerializer(serializers.ModelSerializer):
             'provider',
             'country',
             'country_reference',
+            'website_url',
+            'application_url',
             'type',
             'level',
+            'program_type',
+            'provider_type',
+            'funding_type',
             'amount',
             'amount_type',
+            'tuition_coverage_percent',
+            'monthly_stipend_amount',
+            'stipend_currency',
+            'accommodation_provided',
+            'travel_support',
+            'health_insurance',
+            'application_fee',
+            'application_fee_currency',
+            'required_gpa',
+            'fields',
+            'required_skills',
+            'required_english_tests',
+            'minimum_work_experience_years',
+            'minimum_age',
+            'maximum_age',
             'application_deadline',
+            'application_open_date',
+            'study_start_date',
+            'duration',
             'days_until_deadline',
             'status',
             'nationality_eligibility',
+            'residence_eligibility',
+            'eligible_residence_countries',
+            'excluded_residence_countries',
             'is_featured',
             'is_popular',
             'is_open',
@@ -175,15 +244,38 @@ class ScholarshipDetailSerializer(
             'country_reference',
             'type',
             'level',
+            'program_type',
+            'provider_type',
+            'funding_type',
             'amount',
             'amount_type',
+            'tuition_coverage_percent',
+            'monthly_stipend_amount',
+            'stipend_currency',
+            'accommodation_provided',
+            'travel_support',
+            'health_insurance',
+            'application_fee',
+            'application_fee_currency',
             'eligibility',
             'required_gpa',
+            'required_skills',
+            'minimum_work_experience_years',
+            'minimum_age',
+            'maximum_age',
+            'required_english_tests',
+            'english_score_requirements',
             'fields',
             'target_countries',
             'nationality_eligibility',
             'excluded_countries',
+            'residence_eligibility',
+            'eligible_residence_countries',
+            'excluded_residence_countries',
+            'application_open_date',
             'application_deadline',
+            'study_start_date',
+            'duration',
             'application_url',
             'documents_required',
             'status',

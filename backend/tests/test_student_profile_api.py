@@ -84,7 +84,7 @@ class EducationAPITestCase(TestCase):
         self.client.force_authenticate(user=self.student)
         
         # Ensure profile exists
-        self.profile = StudentProfile.objects.create(user=self.student)
+        self.profile, _ = StudentProfile.objects.get_or_create(user=self.student)
         
         self.country = Country.objects.create(
             code='US',
@@ -225,7 +225,7 @@ class WorkExperienceAPITestCase(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.student)
         
-        self.profile = StudentProfile.objects.create(user=self.student)
+        self.profile, _ = StudentProfile.objects.get_or_create(user=self.student)
         
         self.country = Country.objects.create(
             code='US',
@@ -302,7 +302,7 @@ class SkillAPITestCase(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.student)
         
-        self.profile = StudentProfile.objects.create(user=self.student)
+        self.profile, _ = StudentProfile.objects.get_or_create(user=self.student)
     
     def test_create_skill(self):
         """Test creating skill."""
@@ -381,7 +381,7 @@ class StudentProfileDetailTestCase(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.student)
         
-        self.profile = StudentProfile.objects.create(user=self.student)
+        self.profile, _ = StudentProfile.objects.get_or_create(user=self.student)
         
         # Add education
         Education.objects.create(

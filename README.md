@@ -142,7 +142,7 @@ dashboard and verified after deployment.
 
 ### Public Pages
 - Homepage (`/`)
-- Scholarship catalogue and detail (`/scholarships`, `/scholarships/[id]`); real detail pages require a published API record.
+- Scholarship catalogue and detail (`/scholarships`, `/scholarships/[id]`); real detail pages require a published API record. Local development may show a clearly labeled preview of pending source records; these are not part of the public API, and fictional demo scholarships are not shown.
 - Published opportunity catalogue and detail (`/opportunities`, `/opportunities/[slug]`); unpublished or unverified collected records are not exposed by the public API.
 - Study destinations (`/study-abroad`, `/study-abroad/[id]`); driven by the destination API.
 - University directory (`/universities`, `/universities/[id]`); the deployed catalogue is currently empty.

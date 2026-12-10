@@ -4,7 +4,11 @@ URL patterns for scholarships.
 
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import EligibleScholarshipsView, ScholarshipViewSet
+from .views import (
+    EligibleScholarshipsView,
+    LocalScholarshipSourcePreviewView,
+    ScholarshipViewSet,
+)
 
 app_name = 'scholarships'
 
@@ -12,6 +16,11 @@ router = DefaultRouter()
 router.register(r'', ScholarshipViewSet, basename='scholarship')
 
 urlpatterns = [
+    path(
+        'preview-records/',
+        LocalScholarshipSourcePreviewView.as_view(),
+        name='local-source-preview',
+    ),
     path(
         'eligible-for-me/',
         EligibleScholarshipsView.as_view(),

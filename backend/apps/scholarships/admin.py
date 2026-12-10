@@ -20,6 +20,9 @@ class ScholarshipAdmin(admin.ModelAdmin):
         'country',
         'type',
         'level',
+        'program_type',
+        'provider_type',
+        'funding_type',
         'amount',
         'status',
         'is_published',
@@ -32,6 +35,9 @@ class ScholarshipAdmin(admin.ModelAdmin):
         'status',
         'type',
         'level',
+        'program_type',
+        'provider_type',
+        'funding_type',
         'country',
         'is_featured',
         'is_popular',
@@ -56,7 +62,23 @@ class ScholarshipAdmin(admin.ModelAdmin):
             'fields': ('provider', 'provider_logo', 'country')
         }),
         ('Details', {
-            'fields': ('type', 'level', 'amount', 'amount_type')
+            'fields': (
+                'type',
+                'level',
+                'program_type',
+                'provider_type',
+                'funding_type',
+                'amount',
+                'amount_type',
+                'tuition_coverage_percent',
+                'monthly_stipend_amount',
+                'stipend_currency',
+                'accommodation_provided',
+                'travel_support',
+                'health_insurance',
+                'application_fee',
+                'application_fee_currency',
+            )
         }),
         ('Eligibility', {
             'fields': (
@@ -64,12 +86,28 @@ class ScholarshipAdmin(admin.ModelAdmin):
                 'nationality_eligibility',
                 'target_countries',
                 'excluded_countries',
+                'residence_eligibility',
+                'eligible_residence_countries',
+                'excluded_residence_countries',
                 'required_gpa',
+                'required_skills',
+                'minimum_work_experience_years',
+                'minimum_age',
+                'maximum_age',
+                'required_english_tests',
+                'english_score_requirements',
                 'fields',
             )
         }),
         ('Application', {
-            'fields': ('application_deadline', 'application_url', 'documents_required')
+            'fields': (
+                'application_open_date',
+                'application_deadline',
+                'study_start_date',
+                'duration',
+                'application_url',
+                'documents_required',
+            )
         }),
         ('Status', {
             'fields': ('status', 'is_published', 'is_featured', 'is_popular')

@@ -2,6 +2,7 @@
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
@@ -10,6 +11,7 @@ from .models import (
     OpportunitySource,
     OpportunitySourceRecord,
 )
+from .services.scholarship_collector import collect_scholarship_source
 
 
 @admin.register(Opportunity)
@@ -245,7 +247,48 @@ class OpportunitySourceAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
+    actions = ('collect_scholarship_feed',)
+
     date_hierarchy = 'updated_at'
+
+    @admin.action(description='Collect one selected scholarship feed')
+    def collect_scholarship_feed(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(
+                request,
+                'Select exactly one source for manual collection.',
+                level=messages.ERROR,
+            )
+            return
+
+        source = queryset.get()
+        if not source.is_active or (
+            source.collection_config or {}
+        ).get('target') != 'scholarship':
+            self.message_user(
+                request,
+                'The selected source must be active and configured for scholarships.',
+                level=messages.ERROR,
+            )
+            return
+
+        run = collect_scholarship_source(source)
+        level = (
+            messages.ERROR
+            if run.status == 'FAILED'
+            else messages.WARNING
+            if run.status == 'PARTIAL'
+            else messages.SUCCESS
+        )
+        self.message_user(
+            request,
+            f'Collection {run.status.lower()}: {run.records_seen} seen, '
+            f'{run.records_created} staged, {run.records_updated} updated, '
+            f'{run.records_flagged_duplicate} possible duplicates, '
+            f'{run.records_rejected} rejected. Feed records remain unpublished '
+            'until reviewed.',
+            level=level,
+        )
 
 
 @admin.register(CollectionRun)
@@ -297,8 +340,20 @@ class CollectionRunAdmin(admin.ModelAdmin):
 
 @admin.register(OpportunitySourceRecord)
 class OpportunitySourceRecordAdmin(admin.ModelAdmin):
+    review_editable_fields = {
+        'scholarship',
+        'official_application_url',
+        'normalized_deadline',
+        'source_status',
+        'eligibility_scope',
+        'eligible_nationalities',
+        'excluded_nationalities',
+        'eligibility_notes',
+    }
+
     list_display = (
         'source_title',
+        'record_kind',
         'source',
         'scholarship',
         'opportunity',
@@ -321,7 +376,13 @@ class OpportunitySourceRecordAdmin(admin.ModelAdmin):
         'official_source_url',
     )
 
-    readonly_fields = ('verified_at', 'verified_by', 'created_at', 'updated_at')
+    readonly_fields = (
+        'record_kind',
+        'verified_at',
+        'verified_by',
+        'created_at',
+        'updated_at',
+    )
 
     date_hierarchy = 'last_seen_at'
 
@@ -333,7 +394,11 @@ class OpportunitySourceRecordAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         if obj:
-            return tuple(field.name for field in self.model._meta.fields)
+            return tuple(
+                field.name
+                for field in self.model._meta.fields
+                if field.name not in self.review_editable_fields
+            ) + ('record_kind',)
         return self.readonly_fields
 
     def has_add_permission(self, request):
@@ -349,9 +414,18 @@ class OpportunitySourceRecordAdmin(admin.ModelAdmin):
     def duplicate_count(self, record):
         if not record.identity_fingerprint:
             return 0
+        duplicate_query = Q(identity_fingerprint=record.identity_fingerprint)
+        if record.similarity_fingerprint:
+            duplicate_query |= Q(
+                similarity_fingerprint=record.similarity_fingerprint,
+            )
         return OpportunitySourceRecord.objects.filter(
-            identity_fingerprint=record.identity_fingerprint,
+            duplicate_query,
         ).exclude(pk=record.pk).count()
+
+    @admin.display(description='Record kind')
+    def record_kind(self, record):
+        return record.record_kind
 
     @admin.action(description='Verify selected records')
     def mark_selected_verified(self, request, queryset):

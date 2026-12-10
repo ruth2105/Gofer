@@ -43,17 +43,54 @@ export type Scholarship = {
   provider: string;
   country: string;
   amount: string;
-  type: 'Full' | 'Partial' | 'Merit-Based' | 'Need-Based';
+  type: 'Unknown' | 'Full' | 'Partial' | 'Merit-Based' | 'Need-Based' | 'Research Grant' | 'Athletic';
   eligibility: string[];
   deadline: string;
   description: string;
-  level: 'Undergraduate' | 'Graduate' | 'Postgraduate' | 'PhD' | 'All Levels';
+  level:
+    | 'Unknown'
+    | 'Undergraduate'
+    | 'Graduate'
+    | 'Postgraduate'
+    | 'PhD'
+    | 'Postdoctoral'
+    | 'Research'
+    | 'Exchange'
+    | 'Short Course'
+    | 'Summer School'
+    | 'Winter School'
+    | 'Fellowship'
+    | 'All Levels';
   fields: string[];
   applicationLink: string;
   featured: boolean;
+  fundingType?: string;
+  providerType?: string;
+  programType?: string;
+  tuitionCoveragePercent?: string | null;
+  monthlyStipendAmount?: string | null;
+  stipendCurrency?: string;
+  accommodationProvided?: boolean | null;
+  travelSupport?: boolean | null;
+  healthInsurance?: boolean | null;
+  applicationFee?: string | null;
+  applicationFeeCurrency?: string;
+  requiredGpa?: string | null;
+  requiredSkills?: string[] | null;
+  minimumWorkExperienceYears?: number | null;
+  minimumAge?: number | null;
+  maximumAge?: number | null;
+  requiredEnglishTests?: string[] | null;
+  englishScoreRequirements?: Record<string, string> | null;
+  applicationOpenDate?: string | null;
+  studyStartDate?: string | null;
+  duration?: string;
   nationalityEligibility?: 'ALL' | 'SPECIFIC' | 'NOT_CONFIRMED';
   eligibleNationalities?: string[];
   excludedNationalities?: string[];
+  residenceEligibility?: 'ALL' | 'SPECIFIC' | 'NOT_CONFIRMED';
+  eligibleResidenceCountries?: string[];
+  excludedResidenceCountries?: string[];
   documentsRequired?: string[];
   verifiedSources?: Array<{
     url: string;

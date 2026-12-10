@@ -96,7 +96,7 @@ class ConsultantProfile(models.Model):
         blank=True,
         help_text='List of verification document URLs'
     )
-    is_available = models.BooleanField(default=True)
+    is_available = models.BooleanField(default=False)
     is_featured = models.BooleanField(default=False)
     
     # Statistics

@@ -41,6 +41,35 @@ class ConsultantProfileView(generics.RetrieveUpdateAPIView):
         return profile
 
 
+class PublicConsultantProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = ConsultantProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = 'user_id'
+    lookup_url_kwarg = 'pk'
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        from apps.consultants.models import ConsultantProfile
+
+        return ConsultantProfile.objects.filter(
+            user__is_active=True,
+            verification_status='VERIFIED',
+        ).select_related('user')
+
+    def get_object(self):
+        from apps.consultants.models import ConsultantProfile
+        from rest_framework.exceptions import PermissionDenied
+
+        if self.request.method == 'PATCH':
+            if str(self.request.user.id) != str(self.kwargs['pk']):
+                raise PermissionDenied('You can only update your own consultant profile.')
+            if self.request.user.role != 'CONSULTANT':
+                raise PermissionDenied('Only consultants can update consultant profiles.')
+            profile, _ = ConsultantProfile.objects.get_or_create(user=self.request.user)
+            return profile
+        return super().get_object()
+
+
 class ConsultantDirectoryView(generics.ListAPIView):
     serializer_class = ConsultantDirectorySerializer
     permission_classes = [permissions.IsAuthenticated, IsStudent]
@@ -62,21 +91,40 @@ class ConsultantDirectoryView(generics.ListAPIView):
 
 class StudentConsultationViewSet(viewsets.ModelViewSet):
     serializer_class = StudentConsultationSerializer
-    permission_classes = [
-        permissions.IsAuthenticated,
-        IsStudent,
-        IsStudentOwner,
-    ]
+    permission_classes = [permissions.IsAuthenticated]
     http_method_names = ['get', 'post', 'head', 'options']
 
     def get_queryset(self):
-        return (
-            Consultation.objects
-            .filter(student=self.request.user)
-            .select_related('consultant', 'service')
-        )
+        user = self.request.user
+
+        # Students see their consultations
+        if user.role == 'STUDENT':
+            return (
+                Consultation.objects
+                .filter(student=user)
+                .select_related('consultant', 'service')
+            )
+
+        # Consultants see consultations where they are the consultant
+        elif user.role == 'CONSULTANT':
+            return (
+                Consultation.objects
+                .filter(consultant=user)
+                .select_related('student', 'service')
+            )
+
+        # Admins see all consultations
+        elif user.is_staff or user.role in ['ADMIN', 'SUPERADMIN']:
+            return Consultation.objects.all().select_related('student', 'consultant', 'service')
+
+        # Others see nothing
+        return Consultation.objects.none()
 
     def perform_create(self, serializer):
+        # Only students can create consultations
+        if self.request.user.role != 'STUDENT':
+            raise ValidationError({'user': 'Only students can book consultations.'})
+
         with transaction.atomic():
             consultation = serializer.save(student=self.request.user)
             Notification.create_notification(
@@ -93,6 +141,11 @@ class StudentConsultationViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def cancel(self, request, pk=None):
         consultation = self.get_object()
+
+        # Only students can cancel consultations
+        if request.user.role != 'STUDENT':
+            raise ValidationError({'user': 'Only students can cancel consultations.'})
+
         if consultation.status not in ('PENDING', 'CONFIRMED'):
             raise ValidationError({'status': 'Only pending or confirmed consultations can be cancelled.'})
         if _consultation_start(consultation) <= timezone.now():
@@ -113,6 +166,11 @@ class StudentConsultationViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def feedback(self, request, pk=None):
         consultation = self.get_object()
+
+        # Only students can submit feedback
+        if request.user.role != 'STUDENT':
+            raise ValidationError({'user': 'Only students can submit consultation feedback.'})
+
         if consultation.status != 'COMPLETED':
             raise ValidationError({'status': 'Feedback is available after a consultation is completed.'})
         if consultation.student_rating is not None:

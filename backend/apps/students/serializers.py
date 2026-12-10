@@ -9,6 +9,14 @@ from apps.common.models import Country
 from .models import StudentProfile, Education, WorkExperience, Skill
 
 
+FUNDING_PREFERENCE_VALUES = {
+    'FULLY_FUNDED',
+    'PARTIALLY_FUNDED',
+    'TUITION_ONLY',
+    'STIPEND_ONLY',
+}
+
+
 class ActiveCountryCodeField(serializers.SlugRelatedField):
     """Represent a registered active country using its ISO alpha-2 code."""
 
@@ -27,6 +35,19 @@ class StudentProfileSerializer(serializers.ModelSerializer):
 
     nationality_country = ActiveCountryCodeField()
     residence_country = ActiveCountryCodeField()
+    institution = serializers.CharField(write_only=True, required=False)
+    current_degree_level = serializers.CharField(write_only=True, required=False)
+    current_gpa = serializers.DecimalField(
+        max_digits=3,
+        decimal_places=2,
+        write_only=True,
+        required=False,
+    )
+    target_fields = serializers.ListField(
+        child=serializers.CharField(),
+        write_only=True,
+        required=False,
+    )
 
     class Meta:
         model = StudentProfile
@@ -40,6 +61,10 @@ class StudentProfileSerializer(serializers.ModelSerializer):
             'nationality',
             'nationality_country',
             'passport_number',
+            'institution',
+            'current_degree_level',
+            'current_gpa',
+            'target_fields',
 
             # Contact information
             'address',
@@ -65,6 +90,7 @@ class StudentProfileSerializer(serializers.ModelSerializer):
             'target_degree_level',
             'preferred_fields',
             'budget_range',
+            'funding_preferences',
 
             # Test scores
             'english_test_type',
@@ -135,11 +161,36 @@ class StudentProfileSerializer(serializers.ModelSerializer):
 
         return normalized_codes
 
+    def validate_funding_preferences(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError(
+                'Funding preferences must be a list.'
+            )
+        normalized = [item.strip().upper() for item in value if isinstance(item, str)]
+        if len(normalized) != len(value) or any(
+            item not in FUNDING_PREFERENCE_VALUES
+            for item in normalized
+        ):
+            raise serializers.ValidationError(
+                'Funding preferences contain an unsupported value.'
+            )
+        return list(dict.fromkeys(normalized))
+
     def update(self, instance, validated_data):
         """
         Update the student profile and recalculate
         profile completion status.
         """
+
+        legacy_aliases = {
+            'institution': 'school_name',
+            'current_degree_level': 'current_education_level',
+            'current_gpa': 'gpa',
+            'target_fields': 'preferred_fields',
+        }
+        for alias, field_name in legacy_aliases.items():
+            if alias in validated_data:
+                validated_data[field_name] = validated_data.pop(alias)
 
         country_fields = (
             ('nationality_country', 'nationality'),
@@ -161,6 +212,16 @@ class StudentProfileSerializer(serializers.ModelSerializer):
 
         return instance
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['institution'] = instance.school_name
+        data['current_degree_level'] = instance.current_education_level
+        data['current_gpa'] = (
+            format(instance.gpa, '.2f') if instance.gpa is not None else None
+        )
+        data['target_fields'] = instance.preferred_fields
+        return data
+
 
 class StudentProfileCompletionSerializer(serializers.Serializer):
     """Serializer for student profile completion information."""
@@ -179,6 +240,7 @@ class EducationSerializer(serializers.ModelSerializer):
     
     country = ActiveCountryCodeField()
     country_name = serializers.CharField(source='country.name', read_only=True)
+    degree_level = serializers.CharField()
     
     class Meta:
         model = Education
@@ -200,6 +262,16 @@ class EducationSerializer(serializers.ModelSerializer):
             'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at', 'country_name')
+
+        def validate_degree_level(self, value):
+            aliases = {
+                'UNDERGRADUATE': 'BACHELOR',
+                'GRADUATE': 'MASTER',
+                'POSTGRADUATE': 'MASTER',
+                'HIGH_SCHOOL': 'ASSOCIATE',
+            }
+            normalized = value.strip().upper()
+            return aliases.get(normalized, normalized)
     
     def validate(self, data):
         """Validate education entry dates."""
@@ -236,6 +308,7 @@ class WorkExperienceSerializer(serializers.ModelSerializer):
     
     country = ActiveCountryCodeField()
     country_name = serializers.CharField(source='country.name', read_only=True)
+    job_title = serializers.CharField(write_only=True, required=False)
     
     class Meta:
         model = WorkExperience
@@ -243,6 +316,7 @@ class WorkExperienceSerializer(serializers.ModelSerializer):
             'id',
             'company_name',
             'position_title',
+            'job_title',
             'employment_type',
             'location',
             'country',
@@ -256,6 +330,24 @@ class WorkExperienceSerializer(serializers.ModelSerializer):
             'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at', 'country_name')
+        extra_kwargs = {
+            'position_title': {'required': False},
+            'employment_type': {'required': False},
+            'description': {'required': False, 'allow_blank': True},
+        }
+
+    def create(self, validated_data):
+        if 'job_title' in validated_data:
+            validated_data['position_title'] = validated_data.pop('job_title')
+        validated_data.setdefault('employment_type', 'OTHER')
+        validated_data.setdefault('description', '')
+        validated_data.setdefault('position_title', '')
+        return super().create(validated_data)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['job_title'] = instance.position_title
+        return data
     
     def validate(self, data):
         """Validate work experience dates."""
@@ -289,19 +381,36 @@ class WorkExperienceSerializer(serializers.ModelSerializer):
 
 class SkillSerializer(serializers.ModelSerializer):
     """Serializer for student skills."""
+
+    skill_name = serializers.CharField(write_only=True, required=False)
+    proficiency_level = serializers.CharField(write_only=True, required=False)
     
     class Meta:
         model = Skill
         fields = (
             'id',
             'name',
+            'skill_name',
             'category',
             'proficiency',
+            'proficiency_level',
             'years_of_experience',
             'created_at',
             'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
+        extra_kwargs = {
+            'name': {'required': False},
+        }
+
+    def create(self, validated_data):
+        if 'skill_name' in validated_data:
+            validated_data['name'] = validated_data.pop('skill_name')
+        if 'proficiency_level' in validated_data:
+            validated_data['proficiency'] = validated_data.pop('proficiency_level')
+        validated_data.setdefault('category', 'OTHER')
+        validated_data.setdefault('proficiency', 'BEGINNER')
+        return super().create(validated_data)
     
     def validate_name(self, value):
         """Normalize skill name."""

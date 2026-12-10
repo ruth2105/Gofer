@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async rewrites() {
     return [{
-      source: "/api/v1/:path*",
+      source: "/api/v1/:path*/",
       destination: `${apiProxyTarget}/:path*/`,
     }];
   },

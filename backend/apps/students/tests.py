@@ -94,6 +94,34 @@ class StudentProfileAPITests(APITestCase):
             'Test Contact',
         )
 
+    def test_funding_preferences_are_validated_and_saved(self):
+        response = self.client.patch(
+            self.profile_url,
+            {'funding_preferences': ['fully_funded', 'TUITION_ONLY']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        profile = StudentProfile.objects.get(user=self.user)
+        self.assertEqual(
+            profile.funding_preferences,
+            ['FULLY_FUNDED', 'TUITION_ONLY'],
+        )
+        self.assertEqual(
+            response.data['funding_preferences'],
+            ['FULLY_FUNDED', 'TUITION_ONLY'],
+        )
+
+    def test_unsupported_funding_preference_is_rejected(self):
+        response = self.client.patch(
+            self.profile_url,
+            {'funding_preferences': ['UNSUPPORTED']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('funding_preferences', response.data['details'])
+
     def test_country_registry_references_use_iso_codes_and_sync_legacy_names(self):
         response = self.client.patch(
             self.profile_url,

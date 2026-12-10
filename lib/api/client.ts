@@ -28,20 +28,59 @@ export interface ScholarshipApiRecord {
   country: string;
   type: string;
   level: string;
-  amount: string;
+  program_type: string;
+  provider_type: string;
+  funding_type: string;
+  amount: string | null;
   amount_type: string;
-  application_deadline: string;
+  tuition_coverage_percent: string | null;
+  monthly_stipend_amount: string | null;
+  stipend_currency: string;
+  accommodation_provided: boolean | null;
+  travel_support: boolean | null;
+  health_insurance: boolean | null;
+  application_fee: string | null;
+  application_fee_currency: string;
+  required_gpa: string | null;
+  required_skills: string[] | null;
+  minimum_work_experience_years: number | null;
+  minimum_age: number | null;
+  maximum_age: number | null;
+  required_english_tests: string[] | null;
+  english_score_requirements: Record<string, string> | null;
+  application_open_date: string | null;
+  application_deadline: string | null;
+  study_start_date: string | null;
+  duration: string;
   application_url?: string;
   website_url?: string;
   status: string;
   is_featured: boolean;
-  eligibility?: string[];
-  fields?: string[];
+  eligibility?: string[] | null;
+  fields?: string[] | null;
   nationality_eligibility?: 'ALL' | 'SPECIFIC' | 'NOT_CONFIRMED';
+  residence_eligibility?: 'ALL' | 'SPECIFIC' | 'NOT_CONFIRMED';
   target_countries?: string[];
   excluded_countries?: string[];
+  eligible_residence_countries?: string[];
+  excluded_residence_countries?: string[];
   documents_required?: string[];
   verified_sources?: VerifiedSourceApiRecord[];
+}
+
+export interface ScholarshipSourcePreviewRecord {
+  id: string;
+  title: string;
+  source_name: string;
+  organization: string;
+  record_kind: 'SCHOLARSHIP' | 'PROGRAM_REFERENCE' | 'UNKNOWN';
+  verification_status: 'DISCOVERED' | 'NEEDS_REVIEW';
+  deadline: string | null;
+}
+
+interface ScholarshipSourcePreviewResponse {
+  count: number;
+  results: ScholarshipSourcePreviewRecord[];
 }
 
 export interface UniversityApiRecord {
@@ -186,6 +225,7 @@ export interface StudentProfileApiRecord {
   target_degree_level: string;
   preferred_fields: string[];
   budget_range: string;
+  funding_preferences: string[];
   english_test_type: string;
   english_test_score: string;
   gre_score: number | null;
@@ -978,11 +1018,32 @@ export const api = {
   scholarships: {
     list: async (params?: {
       country?: string;
+      provider?: string;
       type?: string;
       funding?: string;
       level?: string;
+      program_type?: string;
+      provider_type?: string;
+      funding_type?: string;
       nationality?: string;
       status?: string;
+      field?: string;
+      english_test?: string;
+      no_english_test?: boolean;
+      open_to_international?: boolean;
+      closing_soon?: boolean;
+      newly_added?: boolean;
+      has_application_fee?: boolean;
+      accommodation_provided?: boolean;
+      travel_support?: boolean;
+      health_insurance?: boolean;
+      minimum_gpa_at_most?: number;
+      minimum_stipend?: number;
+      minimum_tuition_coverage?: number;
+      eligible_age?: number;
+      student_experience_years?: number;
+      deadline_after?: string;
+      deadline_before?: string;
       is_featured?: boolean;
       search?: string;
       ordering?: string;
@@ -991,6 +1052,13 @@ export const api = {
       const response = await apiClient.get<PaginatedResponse<ScholarshipApiRecord>>(
         '/scholarships/',
         { params }
+      );
+      return response.data;
+    },
+
+    previewRecords: async (): Promise<ScholarshipSourcePreviewResponse> => {
+      const response = await apiClient.get<ScholarshipSourcePreviewResponse>(
+        '/scholarships/preview-records/'
       );
       return response.data;
     },
@@ -1163,6 +1231,9 @@ export type ScholarshipMatchStatus =
 
 export interface ScholarshipMatchApiRecord {
   status: ScholarshipMatchStatus;
+  match_percentage: number;
+  match_confidence: number;
+  matched_criteria: string[];
   reasons: string[];
   needs_verification: string[];
 }

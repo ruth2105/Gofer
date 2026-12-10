@@ -788,14 +788,16 @@ class PasswordLifecycleApiTests(APITestCase):
 
     def reset_link_data(self):
         import re
+        from urllib.parse import parse_qs, urlparse
 
-        match = re.search(
-            r'[?&]uid=([A-Za-z0-9_-]+)&token=([A-Za-z0-9_-]+)',
-            mail.outbox[-1].body,
-        )
+        body = mail.outbox[-1].body.replace('&amp;', '&')
+        match = re.search(r'https?://\S+', body)
         if not match:
             raise AssertionError('Password reset token was not found in the email body.')
-        return {'uid': match.group(1), 'token': match.group(2)}
+        query = parse_qs(urlparse(match.group(0).rstrip(').')).query)
+        if not query.get('uid') or not query.get('token'):
+            raise AssertionError('Password reset token was not found in the email body.')
+        return {'uid': query['uid'][0], 'token': query['token'][0]}
 
     def confirm_reset(self, link, password='Another-Strong-Password-456!'):
         return self.client.post(

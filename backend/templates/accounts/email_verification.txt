@@ -1,0 +1,17 @@
+Hello {{ first_name }},
+
+Welcome to GOFER EXAM! We're excited to help you discover scholarships and opportunities worldwide.
+
+Please verify your email address by clicking the link below:
+
+{{ verification_url }}
+
+This link will expire in {{ expiration_minutes }} minutes.
+
+If you didn't create an account with GOFER EXAM, you can safely ignore this email.
+
+Best regards,
+The GOFER EXAM Team
+
+---
+Need help? Contact us at support@goferexam.com

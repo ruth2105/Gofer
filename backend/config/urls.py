@@ -40,14 +40,6 @@ urlpatterns = [
     path('api/v1/students/', include('apps.students.urls')),
 ]
 
-# Debug Toolbar (development only)
-if settings.DEBUG:
-    import debug_toolbar
-
-    urlpatterns = [
-        path('__debug__/', include(debug_toolbar.urls)),
-    ] + urlpatterns
-
 # Serve media and static files in development
 if settings.DEBUG:
     urlpatterns += static(

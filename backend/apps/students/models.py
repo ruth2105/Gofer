@@ -294,6 +294,7 @@ class StudentProfile(models.Model):
     target_degree_level = models.CharField(max_length=50, blank=True)
     preferred_fields = models.JSONField(default=list, blank=True)
     budget_range = models.CharField(max_length=100, blank=True)
+    funding_preferences = models.JSONField(default=list, blank=True)
 
     # Test Scores
     english_test_type = models.CharField(max_length=50, blank=True)
@@ -342,6 +343,11 @@ class StudentProfile(models.Model):
             )
 
         return None
+
+    @property
+    def profile_completion_percentage(self):
+        """Percentage of the student profile fields completed."""
+        return self.get_profile_completion_details()['percentage']
 
     def get_profile_completion_details(self):
         """Return profile completion percentage and missing fields."""

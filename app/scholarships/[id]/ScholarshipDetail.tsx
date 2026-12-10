@@ -24,6 +24,11 @@ function formatNationalityCode(code: string): string {
   return countryName && countryName !== code ? `${countryName} (${code})` : code;
 }
 
+function formatConfirmedBoolean(value: boolean | null | undefined): string {
+  if (value === null || value === undefined) return 'Not confirmed';
+  return value ? 'Yes' : 'No';
+}
+
 export default function ScholarshipDetail({ id }: { id: string }) {
   const [scholarship, setScholarship] = useState<Scholarship | null>(null);
   const [loading, setLoading] = useState(true);
@@ -200,6 +205,142 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                       </div>
                     </div>
 
+                    <section>
+                      <h3 className="text-xl font-semibold text-gray-900 mb-3">Funding and study details</h3>
+                      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="font-semibold text-gray-800">Funding status</dt>
+                          <dd className="text-gray-700">
+                            {!scholarship.fundingType || scholarship.fundingType === 'UNKNOWN'
+                              ? 'Not confirmed'
+                              : scholarship.fundingType.replaceAll('_', ' ').toLowerCase()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Program category</dt>
+                          <dd className="text-gray-700">
+                            {!scholarship.programType || scholarship.programType === 'UNKNOWN'
+                              ? 'Not confirmed'
+                              : scholarship.programType === 'GENERAL'
+                                ? 'General scholarship'
+                              : scholarship.programType.replaceAll('_', ' ').toLowerCase()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Provider category</dt>
+                          <dd className="text-gray-700">
+                            {!scholarship.providerType || scholarship.providerType === 'UNKNOWN'
+                              ? 'Not confirmed'
+                              : scholarship.providerType.replaceAll('_', ' ').toLowerCase()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Tuition coverage</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.tuitionCoveragePercent === null
+                              || scholarship.tuitionCoveragePercent === undefined
+                              ? 'Not confirmed'
+                              : `${scholarship.tuitionCoveragePercent}%`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Monthly stipend</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.monthlyStipendAmount === null
+                              || scholarship.monthlyStipendAmount === undefined
+                              ? 'Not confirmed'
+                              : `${scholarship.monthlyStipendAmount} ${scholarship.stipendCurrency || ''}`.trim()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Accommodation</dt>
+                          <dd className="text-gray-700">{formatConfirmedBoolean(scholarship.accommodationProvided)}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Travel support</dt>
+                          <dd className="text-gray-700">{formatConfirmedBoolean(scholarship.travelSupport)}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Health insurance</dt>
+                          <dd className="text-gray-700">{formatConfirmedBoolean(scholarship.healthInsurance)}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Application fee</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.applicationFee === null
+                              || scholarship.applicationFee === undefined
+                              ? 'Not confirmed'
+                              : Number(scholarship.applicationFee) === 0
+                                ? 'No fee'
+                                : `${scholarship.applicationFee} ${scholarship.applicationFeeCurrency || ''}`.trim()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Minimum GPA</dt>
+                          <dd className="text-gray-700">{scholarship.requiredGpa || 'Not specified'}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Work experience</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.minimumWorkExperienceYears === null
+                              || scholarship.minimumWorkExperienceYears === undefined
+                              ? 'Not confirmed'
+                              : `${scholarship.minimumWorkExperienceYears} years`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Age range</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.minimumAge == null && scholarship.maximumAge == null
+                              ? 'Not confirmed'
+                              : `${scholarship.minimumAge ?? 'No minimum'} – ${scholarship.maximumAge ?? 'No maximum'}`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Minimum English test scores</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.englishScoreRequirements === null
+                              || scholarship.englishScoreRequirements === undefined
+                              ? 'Not confirmed'
+                              : Object.entries(scholarship.englishScoreRequirements)
+                                .map(([test, score]) => `${test}: ${score}`)
+                                .join(', ') || 'No minimum score specified'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">English test requirement</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.requiredEnglishTests === null
+                              || scholarship.requiredEnglishTests === undefined
+                              ? 'Not confirmed'
+                              : scholarship.requiredEnglishTests.length === 0
+                                ? 'No English test required'
+                                : scholarship.requiredEnglishTests.join(', ')}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Application opens</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.applicationOpenDate
+                              ? formatDate(scholarship.applicationOpenDate)
+                              : 'Not confirmed'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Study start</dt>
+                          <dd className="text-gray-700">
+                            {scholarship.studyStartDate
+                              ? formatDate(scholarship.studyStartDate)
+                              : 'Not confirmed'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-gray-800">Duration</dt>
+                          <dd className="text-gray-700">{scholarship.duration || 'Not confirmed'}</dd>
+                        </div>
+                      </dl>
+                    </section>
+
                     {/* Eligibility */}
                     <div>
                       <h3 className="text-xl font-semibold text-gray-900 mb-3">Eligibility Requirements</h3>
@@ -232,6 +373,19 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                           Excluded: {scholarship.excludedNationalities.map(formatNationalityCode).join(', ')}.
                         </p>
                       )}
+                      <p className="mt-2 text-gray-700">
+                        {scholarship.residenceEligibility === 'ALL'
+                          ? 'Residence: all countries, subject to exclusions.'
+                          : scholarship.residenceEligibility === 'SPECIFIC'
+                            ? `Residence restrictions: ${(scholarship.eligibleResidenceCountries ?? []).map(formatNationalityCode).join(', ') || 'not fully specified'}.`
+                            : 'Residence eligibility has not been confirmed.'}
+                      </p>
+                      {scholarship.excludedResidenceCountries
+                        && scholarship.excludedResidenceCountries.length > 0 && (
+                        <p className="mt-2 text-gray-700">
+                          Excluded countries of residence: {scholarship.excludedResidenceCountries.map(formatNationalityCode).join(', ')}.
+                        </p>
+                      )}
                     </div>
                     <div>
                       <h3 className="text-xl font-semibold text-gray-900 mb-3">Required Documents</h3>
@@ -257,6 +411,16 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                         ))}
                       </div>
                     </div>
+                    {scholarship.requiredSkills && scholarship.requiredSkills.length > 0 && (
+                      <section>
+                        <h3 className="text-xl font-semibold text-gray-900 mb-3">Required skills</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {scholarship.requiredSkills.map((skill) => (
+                            <Badge key={skill} variant="default">{skill}</Badge>
+                          ))}
+                        </div>
+                      </section>
+                    )}
                     <section>
                       <h3 className="text-xl font-semibold text-gray-900 mb-3">Verified sources</h3>
                       {scholarship.verifiedSources && scholarship.verifiedSources.length > 0 ? (

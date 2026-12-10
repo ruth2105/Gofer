@@ -6,6 +6,7 @@ from .views import (
     ConsultantConsultationActionView,
     ConsultantDirectoryView,
     ConsultantProfileView,
+    PublicConsultantProfileView,
     StudentConsultationViewSet,
 )
 
@@ -16,6 +17,7 @@ router.register(r'', StudentConsultationViewSet, basename='consultation')
 
 urlpatterns = [
     path('me/', ConsultantProfileView.as_view(), name='consultant-profile'),
+    path('<uuid:pk>/', PublicConsultantProfileView.as_view(), name='consultant-profile'),
     path('consultants/', ConsultantDirectoryView.as_view(), name='consultant-directory'),
     path('consultant/assigned/', ConsultantAssignedConsultationsView.as_view(), name='consultant-assigned'),
     path(

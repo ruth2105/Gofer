@@ -7,9 +7,10 @@ from decouple import config
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
+LOCAL_SCHOLARSHIP_PREVIEW_ENABLED = True
 AUTH_COOKIE_SECURE = False
 
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,testserver').split(',')
 
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
@@ -39,15 +40,9 @@ CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:3000',
 ]
 
-# Development-specific installed apps
-INSTALLED_APPS += [
-    'debug_toolbar',
-]
-
-# Development-specific middleware
-MIDDLEWARE += [
-    'debug_toolbar.middleware.DebugToolbarMiddleware',
-]
+# Debug toolbar middleware is enabled only when the diagnostic URL stack is active.
+# The toolbar is intentionally absent from test request middleware to avoid
+# rendering toolbar URLs when Django sets DEBUG=False during test setup.
 
 # Debug toolbar configuration
 INTERNAL_IPS = [

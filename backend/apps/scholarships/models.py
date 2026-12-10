@@ -5,6 +5,7 @@ Supports global scholarship listings and nationality-based eligibility.
 """
 
 import uuid
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -17,6 +18,7 @@ class Scholarship(models.Model):
     """Scholarship listings with global eligibility support."""
 
     TYPE_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
         ('FULL', 'Full Scholarship'),
         ('PARTIAL', 'Partial Scholarship'),
         ('MERIT', 'Merit-Based'),
@@ -26,14 +28,55 @@ class Scholarship(models.Model):
     ]
 
     LEVEL_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
         ('UNDERGRADUATE', 'Undergraduate'),
         ('GRADUATE', 'Graduate'),
         ('POSTGRADUATE', 'Postgraduate'),
         ('DOCTORATE', 'Doctorate'),
+        ('POSTDOCTORAL', 'Postdoctoral'),
+        ('RESEARCH', 'Research'),
+        ('EXCHANGE', 'Exchange'),
+        ('SHORT_COURSE', 'Short course or training'),
+        ('SUMMER_SCHOOL', 'Summer school'),
+        ('WINTER_SCHOOL', 'Winter school'),
+        ('FELLOWSHIP', 'Fellowship'),
         ('ALL', 'All Levels'),
     ]
 
+    PROGRAM_TYPE_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
+        ('GENERAL', 'General scholarship'),
+        ('RESEARCH', 'Research scholarship'),
+        ('EXCHANGE', 'Exchange program'),
+        ('SHORT_COURSE', 'Short course or training'),
+        ('SUMMER_SCHOOL', 'Summer school'),
+        ('WINTER_SCHOOL', 'Winter school'),
+        ('FELLOWSHIP', 'Fellowship'),
+        ('FIELD_SPECIFIC', 'Field-specific scholarship'),
+    ]
+
+    PROVIDER_TYPE_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
+        ('GOVERNMENT', 'Government'),
+        ('UNIVERSITY', 'University'),
+        ('INTERNATIONAL_ORGANIZATION', 'International organization'),
+        ('FOUNDATION', 'Foundation or nonprofit'),
+        ('PRIVATE_COMPANY', 'Private company'),
+        ('RESEARCH_INSTITUTE', 'Research institution'),
+        ('EMBASSY', 'Embassy or bilateral program'),
+    ]
+
+    FUNDING_TYPE_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
+        ('FULLY_FUNDED', 'Fully funded'),
+        ('PARTIALLY_FUNDED', 'Partially funded'),
+        ('TUITION_ONLY', 'Tuition support'),
+        ('STIPEND_ONLY', 'Stipend support'),
+        ('OTHER', 'Other funding'),
+    ]
+
     STATUS_CHOICES = [
+        ('UNKNOWN', 'Unknown'),
         ('OPEN', 'Open for Applications'),
         ('UPCOMING', 'Upcoming'),
         ('CLOSED', 'Closed'),
@@ -46,6 +89,12 @@ class Scholarship(models.Model):
         ('NOT_CONFIRMED', 'Eligibility Not Confirmed'),
     ]
 
+    RESIDENCE_ELIGIBILITY_CHOICES = [
+        ('ALL', 'All Countries of Residence'),
+        ('SPECIFIC', 'Specific Countries of Residence'),
+        ('NOT_CONFIRMED', 'Residence Eligibility Not Confirmed'),
+    ]
+
     # Primary key
     id = models.UUIDField(
         primary_key=True,
@@ -56,7 +105,7 @@ class Scholarship(models.Model):
     # Basic Information
     name = models.CharField(max_length=300)
     slug = models.SlugField(max_length=350, unique=True, blank=True)
-    description = models.TextField()
+    description = models.TextField(blank=True)
     short_description = models.CharField(max_length=500, blank=True)
 
     # Organization and destination
@@ -69,7 +118,7 @@ class Scholarship(models.Model):
         null=True,
         blank=True,
     )
-    country = models.CharField(max_length=100)
+    country = models.CharField(max_length=100, blank=True)
 
     country_reference = models.ForeignKey(
         'common.Country',
@@ -81,23 +130,80 @@ class Scholarship(models.Model):
     )
 
     # Scholarship Details
-    type = models.CharField(max_length=20, choices=TYPE_CHOICES)
-    level = models.CharField(max_length=20, choices=LEVEL_CHOICES)
+    type = models.CharField(
+        max_length=20,
+        choices=TYPE_CHOICES,
+        default='UNKNOWN',
+    )
+    level = models.CharField(
+        max_length=20,
+        choices=LEVEL_CHOICES,
+        default='UNKNOWN',
+    )
+    program_type = models.CharField(
+        max_length=20,
+        choices=PROGRAM_TYPE_CHOICES,
+        default='UNKNOWN',
+    )
+    provider_type = models.CharField(
+        max_length=30,
+        choices=PROVIDER_TYPE_CHOICES,
+        default='UNKNOWN',
+    )
+    funding_type = models.CharField(
+        max_length=20,
+        choices=FUNDING_TYPE_CHOICES,
+        default='UNKNOWN',
+    )
     amount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
+        null=True,
+        blank=True,
         validators=[MinValueValidator(0)],
         help_text='Scholarship amount in USD',
     )
     amount_type = models.CharField(
         max_length=50,
-        default='Full Tuition',
+        blank=True,
+        default='',
         help_text='E.g., Full Tuition, $50,000/year, 100% Coverage',
     )
+    tuition_coverage_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[
+            MinValueValidator(Decimal('0')),
+            MaxValueValidator(Decimal('100')),
+        ],
+    )
+    monthly_stipend_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
+    stipend_currency = models.CharField(max_length=3, blank=True)
+    accommodation_provided = models.BooleanField(null=True, blank=True)
+    travel_support = models.BooleanField(null=True, blank=True)
+    health_insurance = models.BooleanField(null=True, blank=True)
+    application_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
+    application_fee_currency = models.CharField(max_length=3, blank=True)
 
     # Eligibility
     eligibility = models.JSONField(
         default=list,
+        null=True,
+        blank=True,
         help_text='List of eligibility criteria',
     )
     required_gpa = models.DecimalField(
@@ -107,12 +213,23 @@ class Scholarship(models.Model):
         blank=True,
         validators=[MinValueValidator(0.0), MaxValueValidator(4.0)],
     )
+    minimum_work_experience_years = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+    )
+    minimum_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    maximum_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    required_english_tests = models.JSONField(null=True, blank=True)
+    english_score_requirements = models.JSONField(null=True, blank=True)
 
     # Fields of Study
     fields = models.JSONField(
         default=list,
+        null=True,
+        blank=True,
         help_text='List of eligible fields of study',
     )
+    required_skills = models.JSONField(null=True, blank=True)
 
     # Applicant nationality eligibility
     target_countries = models.JSONField(
@@ -133,12 +250,27 @@ class Scholarship(models.Model):
         blank=True,
         help_text='ISO alpha-2 nationality codes explicitly excluded.',
     )
+    residence_eligibility = models.CharField(
+        max_length=20,
+        choices=RESIDENCE_ELIGIBILITY_CHOICES,
+        default='NOT_CONFIRMED',
+    )
+    eligible_residence_countries = models.JSONField(default=list, blank=True)
+    excluded_residence_countries = models.JSONField(default=list, blank=True)
 
     # Application Details
-    application_deadline = models.DateField()
+    application_open_date = models.DateField(null=True, blank=True)
+    application_deadline = models.DateField(
+        null=True,
+        blank=True,
+    )
+    study_start_date = models.DateField(null=True, blank=True)
+    duration = models.CharField(max_length=100, blank=True)
     application_url = models.URLField(blank=True)
     documents_required = models.JSONField(
         default=list,
+        null=True,
+        blank=True,
         help_text='List of required documents',
     )
 
@@ -158,6 +290,8 @@ class Scholarship(models.Model):
     # Additional Information
     benefits = models.JSONField(
         default=list,
+        null=True,
+        blank=True,
         help_text='List of scholarship benefits beyond tuition',
     )
     website_url = models.URLField(blank=True)
@@ -198,6 +332,7 @@ class Scholarship(models.Model):
             models.Index(fields=['application_deadline']),
             models.Index(fields=['slug']),
             models.Index(fields=['nationality_eligibility']),
+            models.Index(fields=['residence_eligibility']),
         ]
 
     def __str__(self):
@@ -234,10 +369,53 @@ class Scholarship(models.Model):
     def clean(self):
         super().clean()
 
+        for field_name in (
+            'eligible_residence_countries',
+            'excluded_residence_countries',
+        ):
+            codes = getattr(self, field_name)
+            if not isinstance(codes, list) or any(
+                not isinstance(code, str)
+                or len(code.strip()) != 2
+                or not code.strip().isalpha()
+                for code in codes
+            ):
+                raise ValidationError({
+                    field_name: 'Residence country codes must be ISO alpha-2 strings.'
+                })
+
+        if (
+            self.residence_eligibility == 'SPECIFIC'
+            and not self.eligible_residence_countries
+        ):
+            raise ValidationError({
+                'eligible_residence_countries': (
+                    'At least one country is required for specific residence eligibility.'
+                )
+            })
+
+        residence_conflicts = (
+            set(self.eligible_residence_countries or [])
+            & set(self.excluded_residence_countries or [])
+        )
+        if residence_conflicts:
+            raise ValidationError({
+                'excluded_residence_countries': (
+                    'A residence country cannot be both eligible and excluded.'
+                )
+            })
+
         if self.is_published:
             if self.status not in ('OPEN', 'UPCOMING'):
                 raise ValidationError({
                     'status': 'Only open or upcoming scholarships can be published.'
+                })
+
+            if self.application_deadline is None:
+                raise ValidationError({
+                    'application_deadline': (
+                        'An application deadline is required to publish a scholarship.'
+                    )
                 })
 
             if self.application_deadline < timezone.localdate():
@@ -293,6 +471,7 @@ class Scholarship(models.Model):
         """Check whether scholarship status is open."""
         return (
             self.status == 'OPEN'
+            and self.application_deadline is not None
             and self.application_deadline >= timezone.localdate()
         )
 
