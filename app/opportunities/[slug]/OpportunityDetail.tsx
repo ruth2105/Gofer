@@ -130,9 +130,13 @@ export default function OpportunityDetail({ slug }: { slug: string }) {
               <CardHeader>
                 <div className="mb-4 flex flex-wrap gap-2">
                   <Badge variant="info">{formatLabel(opportunity.category)}</Badge>
-                  <Badge variant={opportunity.status === 'CLOSED' ? 'default' : 'success'}>
-                    {formatLabel(opportunity.status)}
-                  </Badge>
+                  {opportunity.listing_type === 'CATALOGUE_REFERENCE' ? (
+                    <Badge variant="warning">Programme catalogue reference</Badge>
+                  ) : (
+                    <Badge variant={opportunity.status === 'CLOSED' ? 'default' : 'success'}>
+                      {formatLabel(opportunity.status)}
+                    </Badge>
+                  )}
                   {opportunity.is_featured && <Badge variant="warning">Featured</Badge>}
                 </div>
                 <CardTitle as="h1" className="text-3xl">{opportunity.title}</CardTitle>
@@ -331,7 +335,9 @@ export default function OpportunityDetail({ slug }: { slug: string }) {
                     rel="noopener noreferrer"
                     className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary-900 px-4 py-3 text-center font-semibold text-white transition-colors hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-gold/40"
                   >
-                    Visit official application site
+                    {opportunity.listing_type === 'CATALOGUE_REFERENCE'
+                      ? 'Visit official programme site'
+                      : 'Visit official application site'}
                     <ExternalLink size={17} aria-hidden="true" />
                   </a>
                 ) : (

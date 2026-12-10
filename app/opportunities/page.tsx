@@ -218,8 +218,7 @@ export default function OpportunitiesPage({
                 ? 'Explore verified job opportunities from organizations and employers.'
                 : category === 'INTERNSHIP'
                   ? 'Explore current internships and early-career opportunities.'
-                  : 'Explore published jobs, internships, fellowships, exchange programs, grants, and more.'}
-              Listings are reviewed before they are made public.
+                  : 'Explore programme listings gathered from official sources. Catalogue references are labelled clearly; application status and deadlines must be confirmed on each provider’s site.'}
             </p>
           </div>
         </section>
@@ -381,9 +380,13 @@ export default function OpportunitiesPage({
                     <CardHeader>
                       <div className="mb-3 flex flex-wrap gap-2">
                         <Badge variant="info">{formatLabel(opportunity.category)}</Badge>
-                        <Badge variant={opportunity.status === 'CLOSED' ? 'default' : 'success'}>
-                          {formatLabel(opportunity.status)}
-                        </Badge>
+                        {opportunity.listing_type === 'CATALOGUE_REFERENCE' ? (
+                          <Badge variant="warning">Programme catalogue reference</Badge>
+                        ) : (
+                          <Badge variant={opportunity.status === 'CLOSED' ? 'default' : 'success'}>
+                            {formatLabel(opportunity.status)}
+                          </Badge>
+                        )}
                         {opportunity.is_featured && <Badge variant="warning">Featured</Badge>}
                       </div>
                       <CardTitle className="text-lg">{opportunity.title}</CardTitle>

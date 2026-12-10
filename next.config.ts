@@ -10,10 +10,12 @@ const apiProxyTarget = configuredApiProxyTarget.replace(/\/+$/, "");
 const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async rewrites() {
-    return [{
-      source: "/api/v1/:path*/",
-      destination: `${apiProxyTarget}/:path*/`,
-    }];
+    return {
+      fallback: [{
+        source: "/api/v1/:path*/",
+        destination: `${apiProxyTarget}/:path*/`,
+      }],
+    };
   },
   /* config options here */
   cacheComponents: true,

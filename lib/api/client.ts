@@ -162,6 +162,7 @@ export interface OpportunityApiRecord {
   country: string;
   location: string;
   category: 'JOB' | 'INTERNSHIP' | 'FELLOWSHIP' | 'EXCHANGE' | 'TRAINING' | 'RESEARCH' | 'COMPETITION' | 'GRANT' | 'OTHER';
+  listing_type?: 'CATALOGUE_REFERENCE' | 'OPPORTUNITY';
   level: 'HIGH_SCHOOL' | 'UNDERGRADUATE' | 'GRADUATE' | 'POSTGRADUATE' | 'DOCTORATE' | 'ALL_LEVELS';
   eligibility: string[];
   eligibility_scope?: 'UNSPECIFIED' | 'ETHIOPIA_ONLY' | 'ETHIOPIA_AND_OTHERS' | 'OTHER_NATIONALITIES';
@@ -184,7 +185,7 @@ export interface OpportunityApiRecord {
   application_deadline: string | null;
   application_url: string;
   official_website: string;
-  status: 'UPCOMING' | 'OPEN' | 'CLOSED';
+  status: 'UPCOMING' | 'OPEN' | 'CLOSED' | 'NOT_CONFIRMED';
   is_published: boolean;
   is_featured: boolean;
   created_at: string;

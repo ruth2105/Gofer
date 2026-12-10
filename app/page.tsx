@@ -47,7 +47,7 @@ export default function HomePage() {
     let active = true;
     getScholarships()
       .then((items) => {
-        if (active) setFeaturedScholarships(items.filter((item) => item.featured).slice(0, 4));
+        if (active) setFeaturedScholarships(items.slice(0, 4));
       })
       .catch(() => {
         if (active) setScholarshipsError(true);
@@ -214,9 +214,9 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between mb-8">
             <SectionHeading
-              eyebrow="Scholarships"
-              title="Scholarships Open Now"
-              description="Explore current opportunities and keep application deadlines in view."
+              eyebrow="Official catalogue"
+              title="Erasmus Mundus programmes"
+              description="Explore official programme references. Funding and application dates vary; confirm current details with each programme."
               className="mb-0"
             />
             <Link href="/scholarships" className="hidden md:block">
@@ -254,8 +254,8 @@ export default function HomePage() {
                     <CardHeader>
                       <div className="flex items-start justify-between mb-3">
                         <div>
-                          <Badge variant={scholarship.type === 'Full' ? 'success' : 'info'} className="mb-2" size="sm">
-                            {scholarship.type} Funding
+                          <Badge variant="warning" className="mb-2" size="sm">
+                            Programme catalogue reference
                           </Badge>
                           <CardTitle className="text-xl mb-1">{scholarship.title}</CardTitle>
                           <CardDescription className="text-base">{scholarship.provider}</CardDescription>
@@ -282,9 +282,11 @@ export default function HomePage() {
                           <div className="flex items-center">
                             <Calendar size={14} className="mr-2 text-gray-400" />
                             <p className="font-semibold text-gray-900">
-                              {formatDate(scholarship.deadline)}
+                              {scholarship.deadline
+                                ? formatDate(scholarship.deadline)
+                                : 'Not listed by source'}
                             </p>
-                            {mounted && daysLeft > 0 && daysLeft <= 60 && (
+                            {scholarship.deadline && mounted && daysLeft > 0 && daysLeft <= 60 && (
                               <Badge variant="warning" className="ml-2" size="sm" dot>
                                 {daysLeft} days left
                               </Badge>

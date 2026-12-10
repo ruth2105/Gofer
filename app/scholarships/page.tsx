@@ -401,7 +401,7 @@ export default function ScholarshipsPage() {
               Scholarship Database
             </h1>
             <p className="text-xl text-gray-200 max-w-2xl mx-auto">
-              Discover scholarships from around the world to fund your education
+              Browse official Erasmus Mundus programme references. Funding, eligibility, and application dates vary and are not confirmed for each listing.
             </p>
           </div>
         </div>
@@ -733,6 +733,13 @@ export default function ScholarshipsPage() {
       {/* Scholarships Grid */}
       <section className="flex-1 py-12 bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {!loadError && !loading && scholarships.length > 0 && (
+            <p className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="note">
+              These are official programme catalogue references, not confirmed scholarship awards.
+              Funding, eligibility, and deadlines differ by programme; check the linked programme
+              website before applying.
+            </p>
+          )}
           {loadError ? (
             <div className="text-center py-12" role="alert">
               <h3 className="text-xl font-semibold text-gray-700 mb-2">Scholarships could not be loaded</h3>
@@ -755,10 +762,10 @@ export default function ScholarshipsPage() {
             <>
               <FeedbackState
                 variant="empty"
-                title={activeFilters.length > 0 ? 'No scholarships found' : 'No scholarships are published yet'}
+                title={activeFilters.length > 0 ? 'No scholarships found' : 'No programme references are available right now'}
                 description={activeFilters.length > 0
                   ? 'No published scholarships match these filters. Adjust your search or clear the filters.'
-                  : 'The catalogue is connected, but there are no current records to display. Check back later.'}
+                  : 'The official programme catalogue is connected, but there are no source records to display right now. Check back later.'}
               />
             </>
           ) : (
@@ -771,9 +778,13 @@ export default function ScholarshipsPage() {
                   <Card key={scholarship.id} hover className="h-full flex flex-col">
                     <CardHeader>
                       <div className="flex items-start justify-between mb-3">
-                        <Badge variant={scholarship.type === 'Full' ? 'success' : 'info'}>
-                          {scholarship.type} Scholarship
-                        </Badge>
+                        {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE' ? (
+                          <Badge variant="warning">Programme catalogue reference</Badge>
+                        ) : (
+                          <Badge variant={scholarship.type === 'Full' ? 'success' : 'info'}>
+                            {scholarship.type} Scholarship
+                          </Badge>
+                        )}
                         {scholarship.featured && (
                           <Badge variant="warning" className="ml-2">
                             ⭐ Featured
@@ -826,7 +837,9 @@ export default function ScholarshipsPage() {
                           <div className="flex items-center">
                             <Calendar size={14} className="mr-1 text-gray-500" />
                             <p className="text-sm text-gray-600">
-                              {formatDate(scholarship.deadline)}
+                              {scholarship.deadline
+                                ? formatDate(scholarship.deadline)
+                                : 'Not listed by source'}
                             </p>
                           </div>
                           {mounted && daysLeft > 0 && (

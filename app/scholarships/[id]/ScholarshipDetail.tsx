@@ -147,9 +147,13 @@ export default function ScholarshipDetail({ id }: { id: string }) {
               <Card>
                 <CardHeader>
                   <div className="flex flex-wrap gap-2 mb-4">
-                    <Badge variant={scholarship.type === 'Full' ? 'success' : 'info'}>
-                      {scholarship.type} Scholarship
-                    </Badge>
+                    {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE' ? (
+                      <Badge variant="warning">Programme catalogue reference</Badge>
+                    ) : (
+                      <Badge variant={scholarship.type === 'Full' ? 'success' : 'info'}>
+                        {scholarship.type} Scholarship
+                      </Badge>
+                    )}
                     {scholarship.featured && (
                       <Badge variant="warning">⭐ Featured</Badge>
                     )}
@@ -192,7 +196,11 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                           <Calendar className="text-primary-600 mr-2 mt-1 flex-shrink-0" size={20} />
                           <div>
                             <p className="font-semibold text-gray-900">Deadline</p>
-                            <p className="text-gray-600">{formatDate(scholarship.deadline)}</p>
+                            <p className="text-gray-600">
+                              {scholarship.deadline
+                                ? formatDate(scholarship.deadline)
+                                : 'Not listed by source'}
+                            </p>
                           </div>
                         </div>
                         <div className="flex items-start">
@@ -457,7 +465,11 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                 {/* Application CTA */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">Ready to Apply?</CardTitle>
+                    <CardTitle className="text-lg">
+                      {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                        ? 'Check programme details'
+                        : 'Ready to Apply?'}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {scholarship.applicationLink && (
@@ -469,7 +481,9 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                       >
                         <Button variant="primary" className="w-full" size="lg">
                           <ExternalLink size={20} className="mr-2" />
-                          Apply Now
+                          {scholarship.programType === 'ERASMUS_MUNDUS_PROGRAM_REFERENCE'
+                            ? 'Visit programme website'
+                            : 'Apply Now'}
                         </Button>
                       </a>
                     )}
@@ -491,9 +505,13 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                   </CardHeader>
                   <CardContent>
                     <p className="text-2xl font-bold text-gray-900 mb-1">
-                      {formatDate(scholarship.deadline)}
+                      {scholarship.deadline
+                        ? formatDate(scholarship.deadline)
+                        : 'Not listed by source'}
                     </p>
-                    {mounted && daysLeft > 0 ? (
+                    {!scholarship.deadline ? (
+                      <p className="text-sm text-gray-600">Confirm application dates with the programme provider.</p>
+                    ) : mounted && daysLeft > 0 ? (
                       <p className={`text-sm ${isUrgent ? 'text-orange-600 font-semibold' : 'text-gray-600'}`}>
                         {daysLeft} days remaining
                       </p>
