@@ -5,7 +5,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements/production.txt && python manage.py collectstatic --no-input
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /api/v1/health/
     envVars:
       - key: PYTHON_VERSION
@@ -24,6 +24,10 @@ services:
         value: https://gofergxam.vercel.app
       - key: GOFER_FRONTEND_URL
         value: https://gofergxam.vercel.app
+      - key: TELEGRAM_CHANNEL_USERNAME
+        value: @goferscholars
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
       # ⚠️ PRODUCTION DEPLOYMENT CHECKLIST - UPDATE THESE VALUES BEFORE DEPLOYING ⚠️
       
       # EMAIL CONFIGURATION
