@@ -287,7 +287,7 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                         </div>
                         <div>
                           <dt className="font-semibold text-gray-800">Minimum GPA</dt>
-                          <dd className="text-gray-700">{scholarship.requiredGpa || 'Not specified'}</dd>
+                          <dd className="text-gray-700">{scholarship.requiredGpa || 'Not confirmed'}</dd>
                         </div>
                         <div>
                           <dt className="font-semibold text-gray-800">Work experience</dt>
@@ -413,14 +413,16 @@ export default function ScholarshipDetail({ id }: { id: string }) {
                     </div>
 
                     {/* Fields of Study */}
-                    <div>
-                      <h3 className="text-xl font-semibold text-gray-900 mb-3">Fields of Study</h3>
-                      <div className="flex flex-wrap gap-2">
-                        {scholarship.fields.map((field, idx) => (
-                          <Badge key={idx} variant="default">{field}</Badge>
-                        ))}
-                      </div>
-                    </div>
+                    {scholarship.fields.length > 0 && (
+                      <section>
+                        <h3 className="text-xl font-semibold text-gray-900 mb-3">Fields of Study</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {scholarship.fields.map((field, idx) => (
+                            <Badge key={idx} variant="default">{field}</Badge>
+                          ))}
+                        </div>
+                      </section>
+                    )}
                     {scholarship.requiredSkills && scholarship.requiredSkills.length > 0 && (
                       <section>
                         <h3 className="text-xl font-semibold text-gray-900 mb-3">Required skills</h3>
