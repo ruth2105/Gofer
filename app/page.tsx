@@ -142,7 +142,7 @@ export default function HomePage() {
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-brand-gold/20 text-sm font-bold text-primary-900">02</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-primary-900">Discover opportunities</span>
-                  <span className="mt-0.5 block text-sm text-gray-600">Explore scholarships and study destinations</span>
+                  <span className="mt-0.5 block text-sm text-gray-600">                  Browse official programme references and confirm details with each provider</span>
                 </span>
                 <ArrowRight size={18} className="shrink-0 text-primary-700 transition-transform group-hover:translate-x-1" aria-hidden="true" />
               </Link>
@@ -190,9 +190,9 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-brand-gold/20">
                 <GraduationCap className="text-primary-700" size={24} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Published Services</h3>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Gofer Exam Services</h3>
               <p className="text-gray-600 text-sm leading-relaxed">
-                Browse services currently published in the Gofer Exam catalogue. Availability and terms should be confirmed before purchase.
+                Contact Gofer Exam to ask which support services are currently available and confirm their terms.
               </p>
             </div>
             
