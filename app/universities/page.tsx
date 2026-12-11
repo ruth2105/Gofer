@@ -95,18 +95,24 @@ export default function UniversitiesPage() {
             <p className="py-12 text-center text-gray-600" role="status">Loading universities…</p>
           ) : loadError ? (
             <div className="py-12 text-center" role="alert">
-              <p className="mb-4 text-gray-700">{loadErrorMessage}</p>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setLoading(true);
-                  setLoadError(false);
-                  setLoadErrorMessage('');
-                  setRetryCount((count) => count + 1);
-                }}
-              >
-                Try Again
-              </Button>
+              <p className="mb-2 font-semibold text-gray-900">The university directory is temporarily unavailable.</p>
+              <p className="mb-5 text-gray-700">{loadErrorMessage}</p>
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setLoading(true);
+                    setLoadError(false);
+                    setLoadErrorMessage('');
+                    setRetryCount((count) => count + 1);
+                  }}
+                >
+                  Try Again
+                </Button>
+                <Link href="/contact">
+                  <Button variant="outline">Contact Gofer Exam</Button>
+                </Link>
+              </div>
             </div>
           ) : filteredUniversities.length === 0 ? (
             <p className="py-12 text-center text-gray-600">

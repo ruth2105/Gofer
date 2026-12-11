@@ -172,7 +172,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-2">Scholarship Search</h3>
               <p className="text-gray-600 text-sm leading-relaxed">
-                Discover fully funded and partial scholarship opportunities from destinations around the world.
+                Browse official Erasmus Mundus programme references. Funding and application status vary; confirm details with each programme.
               </p>
             </div>
             
@@ -409,17 +409,23 @@ export default function HomePage() {
           <SectionHeading
             eyebrow="Study abroad"
             title="Where Students Choose to Study"
-            description="Compare popular destinations for international students."
+            description={destinationsError
+              ? 'The destination directory is temporarily unavailable. Browse current official programme references instead.'
+              : 'Compare popular destinations for international students.'}
           />
           
           {destinationsLoading ? (
             <FeedbackState variant="loading" title="Loading study destinations" />
           ) : destinationsError ? (
-            <FeedbackState
-              variant="error"
-              title="Destinations could not be loaded."
-              description="Please try the destination directory later."
-            />
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center">
+              <p className="font-semibold text-gray-900">Destination details are temporarily unavailable.</p>
+              <p className="mt-2 text-sm text-gray-700">
+                You can still browse the live official programme catalogue and confirm study locations with each programme.
+              </p>
+              <Link href="/opportunities" className="mt-4 inline-block">
+                <Button variant="primary">Browse programme references</Button>
+              </Link>
+            </div>
           ) : destinations.length === 0 ? (
             <FeedbackState
               variant="empty"
@@ -468,9 +474,9 @@ export default function HomePage() {
           )}
           
           <div className="text-center mt-8">
-            <Link href="/study-abroad">
+            <Link href={destinationsError ? '/opportunities' : '/study-abroad'}>
               <Button variant="outline" rightIcon={<ArrowRight size={16} />}>
-                Compare All Destinations
+                {destinationsError ? 'Browse Programme References' : 'Compare All Destinations'}
               </Button>
             </Link>
           </div>
@@ -499,7 +505,7 @@ export default function HomePage() {
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-2">Explore Opportunities</h3>
                   <p className="text-gray-600 leading-relaxed">
-                    Browse scholarships, universities, and study destinations. Filter by country, field of study, and funding type to find matches.
+                    Search the official Erasmus Mundus programme catalogue. Confirm scholarship availability, eligibility, and deadlines on each programme website.
                   </p>
                 </div>
               </div>
@@ -513,7 +519,7 @@ export default function HomePage() {
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-2">Prepare for Tests</h3>
                   <p className="text-gray-600 leading-relaxed">
-                    Practice IELTS, TOEFL, or Duolingo English Test. Most universities require proof of English proficiency for admission.
+                    Review preparation guidance and use official provider resources for IELTS, TOEFL, or Duolingo English Test.
                   </p>
                 </div>
               </div>
@@ -669,7 +675,7 @@ export default function HomePage() {
                 <ArrowRight className="group-open:rotate-90 transition-transform text-primary-600" size={20} aria-hidden="true" />
               </summary>
               <p className="mt-4 text-gray-600 leading-relaxed">
-                Each scholarship has its own application process. We provide links to official application portals and list requirements. Some scholarships require a separate application, while others consider all admitted students automatically.
+                Open each official programme website to confirm whether it currently offers a scholarship, check eligibility and deadlines, and follow that programme&apos;s application instructions.
               </p>
             </details>
             
@@ -690,20 +696,20 @@ export default function HomePage() {
       <section className="py-16 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-bold text-gray-900 mb-4">
-            Ready to Start?
+            Ready to Explore?
           </h2>
           <p className="text-lg text-gray-600 mb-8">
-            Create a free account to save scholarships, track deadlines, and access exam preparation materials.
+            Browse current official programme references, or contact Gofer Exam with questions about the services it offers.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/student/register">
+            <Link href="/opportunities">
               <Button size="lg" className="w-full sm:w-auto">
-                Create Free Account
+                Browse Programmes
               </Button>
             </Link>
-            <Link href="/scholarships">
+            <Link href="/contact">
               <Button variant="outline" size="lg" className="w-full sm:w-auto">
-                Browse Scholarships
+                Contact Us
               </Button>
             </Link>
           </div>
