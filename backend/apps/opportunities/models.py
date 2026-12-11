@@ -1171,5 +1171,50 @@ class OpportunitySourceRecord(models.Model):
             self.full_clean()
             return super().save(*args, **kwargs)
 
+
+class TelegramAnnouncementDraft(models.Model):
+    """A channel post awaiting manual review before becoming a listing."""
+
+    STATUS_CHOICES = [
+            ('PENDING', 'Pending review'),
+            ('REVIEWED', 'Reviewed'),
+            ('DISMISSED', 'Dismissed'),
+    ]
+
+    id = models.UUIDField(
+            primary_key=True,
+            default=uuid.uuid4,
+            editable=False,
+    )
+    telegram_update_id = models.PositiveBigIntegerField(unique=True)
+    telegram_chat_id = models.BigIntegerField()
+    telegram_message_id = models.PositiveIntegerField()
+    channel_username = models.CharField(max_length=100)
+    message_date = models.DateTimeField(null=True, blank=True)
+    announcement_url = models.URLField()
+    message_text = models.TextField()
+    status = models.CharField(
+            max_length=20,
+            choices=STATUS_CHOICES,
+            default='PENDING',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+            ordering = ['-created_at']
+            constraints = [
+                models.UniqueConstraint(
+                    fields=['telegram_chat_id', 'telegram_message_id'],
+                    name='telegram_channel_message_unique',
+                ),
+            ]
+            indexes = [
+                models.Index(fields=['status', 'created_at']),
+            ]
+
+    def __str__(self):
+            return f'{self.channel_username} post {self.telegram_message_id}'
+
     def __str__(self):
         return f'{self.source_title} ({self.source.name})'

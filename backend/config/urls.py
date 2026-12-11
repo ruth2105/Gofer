@@ -12,6 +12,7 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
     SpectacularRedocView,
 )
+from apps.opportunities.integrations import telegram_webhook
 
 urlpatterns = [
     # Admin
@@ -24,6 +25,11 @@ urlpatterns = [
 
     # Health checks (public, no auth required)
     path('api/v1/health/', include('apps.health.urls')),
+    path(
+        'api/v1/integrations/telegram/webhook/',
+        telegram_webhook,
+        name='telegram-webhook',
+    ),
 
     # API v1 endpoints
     path('api/v1/auth/', include('apps.accounts.urls')),

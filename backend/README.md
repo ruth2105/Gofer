@@ -235,6 +235,7 @@ not synchronize external calendars, send reminders, or process consultation paym
 - `GET /api/v1/scholarships/eligible-for-me/` - Get current open scholarships with personalized eligibility results (authenticated students only)
 - Filters: `country`, `type`, `level`, `status`, `is_featured`, `search`, `ordering`
 - Scholarship records are drafts by default. Publish them through Django Admin before they are visible through the public API.
+- To add a scholarship manually, use Django Admin's Scholarship form and provide its official source page. The form creates an unverified source record; verify that record in Opportunity Source Records before publishing. A submitted publish flag is intentionally ignored until source verification succeeds.
 - Personalized matching uses structured country, degree, GPA, and field-of-study data. Missing or unconfirmed details are reported for verification; free-text eligibility descriptions are not interpreted.
 
 ### Opportunities
@@ -245,6 +246,14 @@ not synchronize external calendars, send reminders, or process consultation paym
 - Opportunities are drafts by default. Django Admin supports manual authoring and publishing.
 - Collected source records remain private until an administrator links them to a scholarship or opportunity and verifies them. Opportunities linked to collected records cannot be published unless all linked source records are verified and available.
 - The public API excludes unpublished opportunities and any opportunity linked to an unverified, incomplete, or unavailable source record.
+
+### Telegram announcement intake
+
+- `POST /api/v1/integrations/telegram/webhook/` accepts channel posts from the configured channel and stores them as pending drafts in Django Admin under **Telegram announcement drafts**.
+- Set `TELEGRAM_CHANNEL_USERNAME` (defaults to `@goferscholars`) and a private `TELEGRAM_WEBHOOK_SECRET` in the backend deployment environment. Leave the secret unset until the webhook is configured; the endpoint returns `503` while it is unset.
+- Add the bot as an administrator of the channel so Telegram can deliver channel-post updates. Configure Telegram's webhook URL and matching `secret_token` using the bot token in a secure environment; never put the bot token or webhook secret in source control or chat.
+- The webhook is idempotent by channel/message ID, accepts bounded text/captions, and does not create or publish an opportunity automatically. Admins must verify the official provider page and create a scholarship or opportunity through the existing admin workflow.
+- Channel announcements are leads, not proof of eligibility, funding, or open deadlines. Production intake requires the backend and database to be available.
 
 ### Universities
 - `GET /api/v1/universities/` - List universities
@@ -390,6 +399,9 @@ DB_PORT=5432
 ALLOWED_HOSTS=localhost,127.0.0.1
 CORS_ALLOWED_ORIGINS=http://localhost:3000
 GOFER_FRONTEND_URL=http://localhost:3000
+TELEGRAM_CHANNEL_USERNAME=@goferscholars
+# Set privately; never use a real secret in this file or source control.
+TELEGRAM_WEBHOOK_SECRET=
 EMAIL_VERIFICATION_TOKEN_TTL_MINUTES=60
 EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=60
 

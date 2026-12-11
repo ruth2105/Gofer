@@ -255,6 +255,11 @@ GOFER_FRONTEND_URL = config(
     'GOFER_FRONTEND_URL',
     default='http://localhost:3000',
 ).rstrip('/')
+TELEGRAM_WEBHOOK_SECRET = config('TELEGRAM_WEBHOOK_SECRET', default='')
+TELEGRAM_CHANNEL_USERNAME = config(
+    'TELEGRAM_CHANNEL_USERNAME',
+    default='@goferscholars',
+)
 EMAIL_VERIFICATION_TOKEN_TTL_MINUTES = config(
     'EMAIL_VERIFICATION_TOKEN_TTL_MINUTES',
     default=60,

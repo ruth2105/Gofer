@@ -1,10 +1,11 @@
 
+import json
 from datetime import timedelta
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -18,6 +19,7 @@ from .models import (
     Opportunity,
     OpportunitySource,
     OpportunitySourceRecord,
+    TelegramAnnouncementDraft,
 )
 
 
@@ -1218,3 +1220,88 @@ class OpportunitySourceRecordAdminTests(TestCase):
         self.assertIsNone(self.record.verified_at)
         self.assertIsNone(self.record.verified_by)
         self.assertFalse(self.opportunity.is_published)
+
+
+@override_settings(
+    TELEGRAM_WEBHOOK_SECRET='test-webhook-secret',
+    TELEGRAM_CHANNEL_USERNAME='@goferscholars',
+)
+class TelegramWebhookTests(TestCase):
+    url = '/api/v1/integrations/telegram/webhook/'
+
+    def post_update(self, update):
+        return self.client.post(
+            self.url,
+            data=json.dumps(update),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+
+    def channel_update(self, *, update_id=7001, message_id=44, text='New award'):
+        return {
+            'update_id': update_id,
+            'channel_post': {
+                'message_id': message_id,
+                'date': 1_700_000_000,
+                'chat': {
+                    'id': -1001234567890,
+                    'username': 'goferscholars',
+                },
+                'text': text,
+            },
+        }
+
+    def test_channel_posts_become_idempotent_pending_drafts(self):
+        payload = self.channel_update()
+
+        first_response = self.post_update(payload)
+        duplicate_response = self.post_update(payload)
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertTrue(first_response.json()['created'])
+        self.assertEqual(duplicate_response.status_code, 200)
+        self.assertFalse(duplicate_response.json()['created'])
+        self.assertEqual(TelegramAnnouncementDraft.objects.count(), 1)
+
+        draft = TelegramAnnouncementDraft.objects.get()
+        self.assertEqual(draft.status, 'PENDING')
+        self.assertEqual(draft.message_text, 'New award')
+        self.assertEqual(
+            draft.announcement_url,
+            'https://t.me/goferscholars/44',
+        )
+
+    def test_pending_draft_tracks_an_edited_channel_post(self):
+        self.post_update(self.channel_update())
+        edited = self.channel_update(
+            update_id=7002,
+            text='Updated award details',
+        )
+
+        response = self.post_update(edited)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['created'])
+        draft = TelegramAnnouncementDraft.objects.get()
+        self.assertEqual(draft.telegram_update_id, 7002)
+        self.assertEqual(draft.message_text, 'Updated award details')
+
+    def test_posts_from_other_channels_are_ignored(self):
+        payload = self.channel_update()
+        payload['channel_post']['chat']['username'] = 'another_channel'
+
+        response = self.post_update(payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['accepted'])
+        self.assertFalse(TelegramAnnouncementDraft.objects.exists())
+
+    @override_settings(TELEGRAM_WEBHOOK_SECRET='')
+    def test_webhook_is_disabled_without_a_configured_secret(self):
+        response = self.client.post(
+            self.url,
+            data='{}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 503)

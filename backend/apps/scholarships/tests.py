@@ -1,10 +1,13 @@
 
 from datetime import date, timedelta
 from io import StringIO
+from types import SimpleNamespace
 
+from django.contrib.admin.sites import AdminSite
+from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -17,6 +20,7 @@ from apps.opportunities.models import (
     OpportunitySourceRecord,
 )
 from apps.students.models import StudentProfile
+from .admin import ScholarshipAdmin, ScholarshipAdminForm
 from .models import Scholarship
 from .serializers import ScholarshipDetailSerializer
 
@@ -1078,3 +1082,62 @@ class LocalScholarshipSourcePreviewTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class ManualScholarshipAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            email='manual-admin@example.org',
+            password='SecurePassword123!',
+            role='ADMIN',
+            is_staff=True,
+        )
+        self.model_admin = ScholarshipAdmin(Scholarship, AdminSite())
+
+    def test_new_admin_form_requires_official_source_url(self):
+        form = ScholarshipAdminForm()
+
+        self.assertTrue(form.fields['official_source_url'].required)
+
+    def test_manual_entry_creates_unverified_source_and_stays_unpublished(self):
+        request = RequestFactory().post('/admin/')
+        request.user = self.admin_user
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        scholarship = Scholarship(
+            name='Manual Global Award',
+            provider='Manual Provider',
+            application_deadline=date.today() + timedelta(days=90),
+            application_url='https://manual-provider.example.org/apply/',
+            is_published=True,
+        )
+        form = SimpleNamespace(cleaned_data={
+            'official_source_url': (
+                'https://manual-provider.example.org/scholarships/award/'
+            ),
+        })
+
+        self.model_admin.save_model(request, scholarship, form, change=False)
+
+        scholarship.refresh_from_db()
+        source_record = scholarship.source_records.get()
+        self.assertFalse(scholarship.is_published)
+        self.assertEqual(source_record.verification_status, 'NEEDS_REVIEW')
+        self.assertEqual(
+            source_record.official_source_url,
+            'https://manual-provider.example.org/scholarships/award',
+        )
+        self.assertEqual(
+            source_record.official_application_url,
+            scholarship.application_url,
+        )
+        self.assertTrue(source_record.source.is_active)
+
+        source_record.verification_status = 'VERIFIED'
+        source_record.verified_at = timezone.now()
+        source_record.verified_by = self.admin_user
+        source_record.save()
+        scholarship.is_published = True
+        scholarship.save()
+        scholarship.refresh_from_db()
+        self.assertTrue(scholarship.is_published)

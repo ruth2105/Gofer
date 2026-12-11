@@ -3,16 +3,74 @@
 Admin configuration for Scholarship model.
 """
 
+import hashlib
+import json
+from urllib.parse import urlsplit, urlunsplit
+
 from django.contrib import admin
 from django.contrib import messages
+from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+
+from apps.opportunities.models import (
+    CollectionRun,
+    OpportunitySource,
+    OpportunitySourceRecord,
+)
+
 from .models import Scholarship
+
+
+class ScholarshipAdminForm(forms.ModelForm):
+    official_source_url = forms.URLField(
+        required=False,
+        label='Official source page',
+        help_text=(
+            'On a new manual entry, provide the official provider page used '
+            'to verify this scholarship. The listing stays unpublished until '
+            'an administrator verifies its source record.'
+        ),
+    )
+
+    class Meta:
+        model = Scholarship
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance._state.adding:
+            self.fields['official_source_url'].required = True
+        else:
+            self.fields['official_source_url'].initial = (
+                self.instance.source_records.values_list(
+                    'official_source_url',
+                    flat=True,
+                ).first()
+            )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            not cleaned_data.get('application_url')
+            and cleaned_data.get('website_url')
+            and cleaned_data.get('official_source_url')
+            and cleaned_data['website_url'].rstrip('/')
+            != cleaned_data['official_source_url'].rstrip('/')
+        ):
+            self.add_error(
+                'official_source_url',
+                'Without an application URL, the official source page must '
+                'match the scholarship website URL.',
+            )
+        return cleaned_data
 
 
 @admin.register(Scholarship)
 class ScholarshipAdmin(admin.ModelAdmin):
     """Admin for Scholarship."""
+
+    form = ScholarshipAdminForm
 
     list_display = (
         'name',
@@ -109,6 +167,9 @@ class ScholarshipAdmin(admin.ModelAdmin):
                 'documents_required',
             )
         }),
+        ('Manual source verification', {
+            'fields': ('official_source_url',)
+        }),
         ('Status', {
             'fields': ('status', 'is_published', 'is_featured', 'is_popular')
         }),
@@ -140,6 +201,101 @@ class ScholarshipAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return request.user.is_admin and super().has_delete_permission(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        is_new = obj._state.adding
+        source_url = form.cleaned_data.get('official_source_url', '').strip()
+        if is_new and not obj.application_url and not obj.website_url:
+            obj.website_url = source_url
+        if is_new and obj.is_published:
+            obj.is_published = False
+            self.message_user(
+                request,
+                'The scholarship was saved unpublished. Verify its source '
+                'record before publishing.',
+                level=messages.WARNING,
+            )
+
+        super().save_model(request, obj, form, change)
+
+        if is_new:
+            self._create_manual_source_record(request, obj, source_url)
+
+    def _create_manual_source_record(self, request, scholarship, source_url):
+        parts = urlsplit(source_url)
+        source_base_url = urlunsplit(
+            (parts.scheme, parts.netloc, '/', '', ''),
+        )
+        source, _ = OpportunitySource.objects.get_or_create(
+            base_url=source_base_url,
+            defaults={
+                'name': scholarship.provider[:200],
+                'organization': scholarship.provider[:200],
+                'source_type': 'OFFICIAL_PROVIDER',
+                'collection_method': 'PERMITTED_HTML',
+                'is_active': True,
+            },
+        )
+        if not source.is_active:
+            self.message_user(
+                request,
+                'The official source is inactive. Activate it in Opportunity '
+                'Sources before verifying this scholarship.',
+                level=messages.ERROR,
+            )
+            return
+
+        now = timezone.now()
+        run = CollectionRun.objects.create(
+            source=source,
+            status='SUCCEEDED',
+            started_at=now,
+            finished_at=now,
+            records_seen=1,
+            records_created=1,
+            collector_version='manual-admin-entry',
+        )
+        source_record_key = f'manual-scholarship-{scholarship.pk}'
+        fingerprint = hashlib.sha256(
+            f'{source.pk}:{source_record_key}'.encode('utf-8'),
+        ).hexdigest()
+        payload = {
+            'record_kind': 'SCHOLARSHIP',
+            'intake_method': 'MANUAL_ADMIN',
+            'scholarship_id': str(scholarship.pk),
+            'official_source_url': source_url,
+            'official_application_url': scholarship.application_url,
+            'application_deadline': (
+                scholarship.application_deadline.isoformat()
+                if scholarship.application_deadline
+                else None
+            ),
+        }
+        content_hash = hashlib.sha256(
+            json.dumps(payload, sort_keys=True).encode('utf-8'),
+        ).hexdigest()
+        OpportunitySourceRecord.objects.create(
+            source=source,
+            collection_run=run,
+            scholarship=scholarship,
+            source_record_key=source_record_key,
+            official_source_url=source_url,
+            official_application_url=scholarship.application_url,
+            source_title=scholarship.name,
+            normalized_title=scholarship.name.casefold(),
+            normalized_organization=scholarship.provider.casefold(),
+            normalized_deadline=scholarship.application_deadline,
+            source_payload=payload,
+            content_hash=content_hash,
+            identity_fingerprint=fingerprint,
+            verification_status='NEEDS_REVIEW',
+        )
+        self.message_user(
+            request,
+            'Manual scholarship saved as a draft with source evidence. Review '
+            'and verify its source record before publishing.',
+            level=messages.SUCCESS,
+        )
 
     @admin.action(description="Mark selected scholarships as featured")
     def mark_as_featured(self, request, queryset):

@@ -10,6 +10,7 @@ from .models import (
     Opportunity,
     OpportunitySource,
     OpportunitySourceRecord,
+    TelegramAnnouncementDraft,
 )
 from .services.scholarship_collector import collect_scholarship_source
 
@@ -534,3 +535,61 @@ class OpportunitySourceRecordAdmin(admin.ModelAdmin):
                 + '; '.join(errors),
                 level=messages.ERROR,
             )
+
+
+@admin.register(TelegramAnnouncementDraft)
+class TelegramAnnouncementDraftAdmin(admin.ModelAdmin):
+    list_display = (
+        'channel_username',
+        'telegram_message_id',
+        'status',
+        'message_date',
+        'created_at',
+    )
+    list_filter = ('status', 'channel_username')
+    search_fields = ('message_text', 'announcement_url')
+    readonly_fields = (
+        'telegram_update_id',
+        'telegram_chat_id',
+        'telegram_message_id',
+        'channel_username',
+        'message_date',
+        'announcement_url',
+        'message_text',
+        'created_at',
+        'updated_at',
+    )
+    actions = ('mark_reviewed', 'dismiss_selected')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_admin and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_admin and super().has_delete_permission(request, obj)
+
+    @admin.action(description='Mark selected announcements as reviewed')
+    def mark_reviewed(self, request, queryset):
+        updated = queryset.filter(status='PENDING').update(
+            status='REVIEWED',
+            updated_at=timezone.now(),
+        )
+        self.message_user(
+            request,
+            f'{updated} announcement draft(s) marked reviewed.',
+            level=messages.SUCCESS,
+        )
+
+    @admin.action(description='Dismiss selected announcements')
+    def dismiss_selected(self, request, queryset):
+        updated = queryset.exclude(status='DISMISSED').update(
+            status='DISMISSED',
+            updated_at=timezone.now(),
+        )
+        self.message_user(
+            request,
+            f'{updated} announcement draft(s) dismissed.',
+            level=messages.SUCCESS,
+        )

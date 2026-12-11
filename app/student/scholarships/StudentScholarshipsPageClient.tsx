@@ -51,6 +51,24 @@ function formatRequirement(value: string): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function ethiopianEligibility(scholarship: PersonalizedScholarshipResult['scholarship']) {
+  const eligibleCountries = scholarship.target_countries ?? [];
+  const excludedCountries = scholarship.excluded_countries ?? [];
+
+  if (excludedCountries.includes('ET')) {
+    return 'Ethiopian applicants are explicitly excluded';
+  }
+  if (scholarship.nationality_eligibility === 'ALL') {
+    return 'Open to all nationalities, including Ethiopian applicants';
+  }
+  if (scholarship.nationality_eligibility === 'SPECIFIC') {
+    return eligibleCountries.includes('ET')
+      ? 'Ethiopian applicants are included in the eligible nationalities'
+      : 'Ethiopian applicants are not listed as eligible';
+  }
+  return 'Ethiopian eligibility has not been confirmed';
+}
+
 function StatusBadge({ status }: { status: ScholarshipMatchStatus }) {
   const styles: Record<ScholarshipMatchStatus, string> = {
     ELIGIBLE: 'bg-green-100 text-green-800',
@@ -325,6 +343,12 @@ export default function PersonalizedScholarshipsPage() {
 
                           <p className="mt-1 text-sm text-gray-600">
                             Offered by {scholarship.provider}
+                          </p>
+                          <p className="mt-2 text-sm font-medium text-primary-800">
+                            Ethiopian eligibility listed: {ethiopianEligibility(scholarship)}
+                          </p>
+                          <p className="mt-1 text-xs text-gray-500">
+                            Confirm the eligibility details on the official provider page before applying.
                           </p>
 
                           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-600">
