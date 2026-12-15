@@ -16,8 +16,17 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--source-id')
         parser.add_argument('--due-only', action='store_true')
+        parser.add_argument(
+            '--include-inactive',
+            action='store_true',
+            help='Manually test one inactive source; requires --source-id.',
+        )
 
     def handle(self, *args, **options):
+        if options['include_inactive'] and not options['source_id']:
+            raise CommandError('--include-inactive requires --source-id.')
+        if options['include_inactive'] and options['due_only']:
+            raise CommandError('--include-inactive cannot be used with --due-only.')
         if options['source_id']:
             try:
                 source_id = uuid.UUID(options['source_id'])
@@ -32,9 +41,14 @@ class Command(BaseCommand):
         candidates = [
             source
             for source in sources
-            if source.is_active
+            if (source.is_active or options['include_inactive'])
             and (source.collection_config or {}).get('target') == 'opportunity'
         ]
+        if options['source_id'] and not candidates:
+            raise CommandError(
+                'The requested source is inactive or is not configured for opportunities. '
+                'Use --include-inactive for a manual test collection.'
+            )
         if options['due_only']:
             now = timezone.now()
             candidates = [
@@ -50,6 +64,7 @@ class Command(BaseCommand):
             run = collect_opportunity_source(
                 source,
                 trigger_type='SCHEDULED' if options['due_only'] else 'MANUAL',
+                allow_inactive=options['include_inactive'],
             )
             self.stdout.write(
                 f'{source.name}: {run.status}; seen={run.records_seen}; '

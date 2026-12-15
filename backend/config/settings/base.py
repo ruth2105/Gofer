@@ -251,6 +251,10 @@ EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 EMAIL_TIMEOUT = config('EMAIL_TIMEOUT', default=10, cast=int)
 BREVO_API_KEY = config('BREVO_API_KEY', default='')
 DEFAULT_FROM_EMAIL = config('GOFER_EMAIL_FROM', default='webmaster@localhost')
+TWILIO_ACCOUNT_SID = config('TWILIO_ACCOUNT_SID', default='')
+TWILIO_AUTH_TOKEN = config('TWILIO_AUTH_TOKEN', default='')
+TWILIO_FROM_NUMBER = config('TWILIO_FROM_NUMBER', default='')
+SMS_TIMEOUT = config('SMS_TIMEOUT', default=10, cast=int)
 GOFER_FRONTEND_URL = config(
     'GOFER_FRONTEND_URL',
     default='http://localhost:3000',
@@ -260,6 +264,8 @@ TELEGRAM_CHANNEL_USERNAME = config(
     'TELEGRAM_CHANNEL_USERNAME',
     default='@goferscholars',
 )
+TELEGRAM_CHANNEL_ID = config('TELEGRAM_CHANNEL_ID', default='')
+TELEGRAM_SEARCH_API_KEY = config('TELEGRAM_SEARCH_API_KEY', default='')
 EMAIL_VERIFICATION_TOKEN_TTL_MINUTES = config(
     'EMAIL_VERIFICATION_TOKEN_TTL_MINUTES',
     default=60,
@@ -274,6 +280,26 @@ if EMAIL_VERIFICATION_TOKEN_TTL_MINUTES < 1:
     raise ImproperlyConfigured('EMAIL_VERIFICATION_TOKEN_TTL_MINUTES must be positive.')
 if EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS < 1:
     raise ImproperlyConfigured('EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS must be positive.')
+PHONE_OTP_TTL_MINUTES = config('PHONE_OTP_TTL_MINUTES', default=5, cast=int)
+PHONE_OTP_RESEND_COOLDOWN_SECONDS = config(
+    'PHONE_OTP_RESEND_COOLDOWN_SECONDS',
+    default=60,
+    cast=int,
+)
+PHONE_OTP_MAX_SENDS_PER_HOUR = config(
+    'PHONE_OTP_MAX_SENDS_PER_HOUR',
+    default=3,
+    cast=int,
+)
+PHONE_OTP_MAX_ATTEMPTS = config('PHONE_OTP_MAX_ATTEMPTS', default=5, cast=int)
+if PHONE_OTP_TTL_MINUTES != 5:
+    raise ImproperlyConfigured('PHONE_OTP_TTL_MINUTES must remain five minutes.')
+if min(
+    PHONE_OTP_RESEND_COOLDOWN_SECONDS,
+    PHONE_OTP_MAX_SENDS_PER_HOUR,
+    PHONE_OTP_MAX_ATTEMPTS,
+) < 1:
+    raise ImproperlyConfigured('Phone OTP rate limits must be positive.')
 
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'anon': '1000/day',  # Default rate for AnonRateThrottle
@@ -282,6 +308,8 @@ REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'auth_login': '10/hour',
     'auth_verify': '20/hour',
     'auth_resend': '3/hour',
+    'auth_phone_send': '5/hour',
+    'auth_phone_verify': '10/hour',
     'auth_password_reset': '3/hour',
     'auth_password_confirm': '10/hour',
     'auth_password_change': '5/hour',

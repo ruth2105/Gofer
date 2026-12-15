@@ -20,7 +20,6 @@ from django.utils import timezone
 
 from apps.opportunities.models import (
     CollectionRun,
-    OpportunitySource,
     OpportunitySourceRecord,
 )
 
@@ -194,7 +193,7 @@ def _fetch_https(url, *, allow_missing=False):
     raise CollectionError('source_unreachable') from last_error
 
 
-def _robots_allowed(source, feed_url):
+def _load_robots_parser(source, feed_url):
     feed = urlsplit(feed_url)
     robots_url = source.robots_url or urlunsplit((
         feed.scheme,
@@ -207,6 +206,11 @@ def _robots_allowed(source, feed_url):
     robots.set_url(robots_url)
     content = _fetch_https(robots_url, allow_missing=True)
     robots.parse(content.decode('utf-8', errors='replace').splitlines())
+    return robots
+
+
+def _robots_allowed(source, feed_url, robots_parser=None):
+    robots = robots_parser or _load_robots_parser(source, feed_url)
     return robots.can_fetch(USER_AGENT, feed_url)
 
 
@@ -961,7 +965,12 @@ def _store_observation(source, run, observation, now):
         return 'updated', duplicate
 
 
-def collect_scholarship_source(source, *, trigger_type='MANUAL'):
+def collect_scholarship_source(
+    source,
+    *,
+    trigger_type='MANUAL',
+    allow_inactive=False,
+):
     """Collect one explicitly configured source without publishing records."""
     run = CollectionRun.objects.create(
         source=source,
@@ -969,11 +978,12 @@ def collect_scholarship_source(source, *, trigger_type='MANUAL'):
         collector_version=COLLECTOR_VERSION,
     )
     errors = {}
-    now = timezone.now()
     config = source.collection_config or {}
 
     try:
-        if not source.is_active:
+        if not source.is_active and not (
+            allow_inactive and trigger_type == 'MANUAL'
+        ):
             raise CollectionError('source_inactive')
         if config.get('target') != 'scholarship':
             raise CollectionError('source_not_configured_for_scholarships')
@@ -1103,11 +1113,19 @@ def collect_scholarship_source(source, *, trigger_type='MANUAL'):
         run.error_summary = errors
         run.save()
         source.last_success_at = run.finished_at
-        source.last_error_code = ''
-        source.last_error_message = ''
-        source.reliability_status = 'HEALTHY'
+        if run.status == 'PARTIAL':
+            source.last_failure_at = run.finished_at
+            source.last_error_code = 'partial_collection'
+            source.last_error_message = 'Some source records could not be collected.'
+            source.reliability_status = 'DEGRADED'
+        else:
+            source.last_failure_at = None
+            source.last_error_code = ''
+            source.last_error_message = ''
+            source.reliability_status = 'HEALTHY'
         source.save(update_fields=[
             'last_success_at',
+            'last_failure_at',
             'last_error_code',
             'last_error_message',
             'reliability_status',

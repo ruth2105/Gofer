@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    AdminConsultationViewSet,
     ConsultantAssignedConsultationsView,
     ConsultantConsultationActionView,
     ConsultantDirectoryView,
@@ -16,6 +17,20 @@ router = DefaultRouter()
 router.register(r'', StudentConsultationViewSet, basename='consultation')
 
 urlpatterns = [
+    path(
+        'admin/',
+        AdminConsultationViewSet.as_view({'get': 'list'}),
+        name='admin-consultation-list',
+    ),
+    path(
+        'admin/<uuid:pk>/',
+        AdminConsultationViewSet.as_view({
+            'get': 'retrieve',
+            'patch': 'partial_update',
+            'put': 'update',
+        }),
+        name='admin-consultation-detail',
+    ),
     path('me/', ConsultantProfileView.as_view(), name='consultant-profile'),
     path('<uuid:pk>/', PublicConsultantProfileView.as_view(), name='consultant-profile'),
     path('consultants/', ConsultantDirectoryView.as_view(), name='consultant-directory'),

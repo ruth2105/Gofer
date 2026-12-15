@@ -1,8 +1,16 @@
 from rest_framework import serializers
 
+from apps.opportunities.models import Opportunity
+from apps.opportunities.querysets import public_opportunities
+from apps.opportunities.serializers import OpportunitySerializer
 from apps.scholarships.models import Scholarship
 from apps.universities.models import University
-from .models import Application
+from .models import Application, SavedOpportunity
+
+
+class PublicOpportunityPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        return public_opportunities()
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
@@ -125,3 +133,45 @@ class ConsultantApplicationSerializer(serializers.ModelSerializer):
     def get_target_name(self, application):
         target = application.university or application.scholarship
         return target.name if target else 'Target unavailable'
+
+
+class SavedOpportunitySerializer(serializers.ModelSerializer):
+    opportunity = PublicOpportunityPrimaryKeyRelatedField(
+        queryset=Opportunity.objects.none(),
+    )
+    opportunity_details = OpportunitySerializer(source='opportunity', read_only=True)
+
+    class Meta:
+        model = SavedOpportunity
+        fields = (
+            'id',
+            'opportunity',
+            'opportunity_details',
+            'status',
+            'notes',
+            'applied_at',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = ('id', 'applied_at', 'created_at', 'updated_at')
+
+    def validate(self, attrs):
+        if self.instance and 'opportunity' in attrs:
+            raise serializers.ValidationError({
+                'opportunity': 'A saved opportunity cannot be changed.'
+            })
+        return attrs
+
+    def create(self, validated_data):
+        if validated_data.get('status') == 'APPLIED':
+            from django.utils import timezone
+
+            validated_data['applied_at'] = timezone.now()
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if validated_data.get('status') == 'APPLIED' and instance.applied_at is None:
+            from django.utils import timezone
+
+            validated_data['applied_at'] = timezone.now()
+        return super().update(instance, validated_data)

@@ -4,16 +4,109 @@ from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
+from django.db import transaction
 from django.http import JsonResponse
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import TelegramAnnouncementDraft
+from .models import (
+    OpportunitySourceRecord,
+    TelegramAnnouncementDraft,
+    TelegramSubmissionEvent,
+)
+from .services.telegram_intake import extract_opportunity_data
 
 
 MAX_TELEGRAM_UPDATE_BYTES = 64 * 1024
 MAX_TELEGRAM_MESSAGE_LENGTH = 20_000
+SUPPORTED_MEDIA_FIELDS = (
+    'photo',
+    'document',
+    'video',
+    'animation',
+    'audio',
+    'voice',
+    'video_note',
+)
+
+
+def _message_metadata(message):
+    entities = message.get('entities') or message.get('caption_entities') or []
+    safe_entities = []
+    for entity in entities[:100] if isinstance(entities, list) else []:
+        if not isinstance(entity, dict):
+            continue
+        safe_entity = {'type': entity.get('type', '')}
+        if entity.get('type') == 'text_link' and isinstance(entity.get('url'), str):
+            safe_entity['url'] = entity['url'][:2000]
+        safe_entities.append(safe_entity)
+
+    attachments = []
+    for media_type in SUPPORTED_MEDIA_FIELDS:
+        media = message.get(media_type)
+        if media:
+            attachments.append({
+                'type': media_type,
+                'file_name': (
+                    media.get('file_name', '')[:255]
+                    if isinstance(media, dict) else ''
+                ),
+            })
+
+    forward_origin = message.get('forward_origin')
+    forwarded_from = {}
+    if isinstance(forward_origin, dict):
+        forwarded_from['type'] = str(forward_origin.get('type', ''))[:40]
+        if type(forward_origin.get('date')) is int:
+            forwarded_from['date'] = forward_origin['date']
+        chat = forward_origin.get('chat')
+        if isinstance(chat, dict):
+            username = chat.get('username')
+            message_id = forward_origin.get('message_id')
+            if isinstance(username, str):
+                forwarded_from['channel_username'] = username[:100]
+            if type(message_id) is int:
+                forwarded_from['message_id'] = message_id
+    elif isinstance(message.get('forward_from_chat'), dict):
+        forwarded_chat = message['forward_from_chat']
+        username = forwarded_chat.get('username')
+        if isinstance(username, str):
+            forwarded_from['channel_username'] = username[:100]
+        if type(message.get('forward_from_message_id')) is int:
+            forwarded_from['message_id'] = message['forward_from_message_id']
+
+    return {
+        'entities': safe_entities,
+        'attachments': attachments,
+        'forwarded_from': forwarded_from,
+    }
+
+
+def _invalidate_linked_listing(draft):
+    if draft.opportunity_id:
+        if draft.opportunity.is_published:
+            draft.opportunity.is_published = False
+            draft.opportunity.save(update_fields=['is_published', 'updated_at'])
+        OpportunitySourceRecord.objects.filter(
+            opportunity_id=draft.opportunity_id,
+            verification_status='VERIFIED',
+        ).update(
+            verification_status='NEEDS_REVIEW',
+            verified_at=None,
+            verified_by=None,
+        )
+    if draft.scholarship_id:
+        if draft.scholarship.is_published:
+            draft.scholarship.is_published = False
+            draft.scholarship.save(update_fields=['is_published', 'updated_at'])
+        OpportunitySourceRecord.objects.filter(
+            scholarship_id=draft.scholarship_id,
+            verification_status='VERIFIED',
+        ).update(
+            verification_status='NEEDS_REVIEW',
+            verified_at=None,
+            verified_by=None,
+        )
 
 
 @csrf_exempt
@@ -62,7 +155,7 @@ def telegram_webhook(request):
             'created': False,
         })
 
-    message = update.get('channel_post')
+    message = update.get('channel_post') or update.get('edited_channel_post')
     if not isinstance(message, dict):
         return JsonResponse({'ok': True, 'accepted': False})
 
@@ -75,6 +168,17 @@ def telegram_webhook(request):
         'TELEGRAM_CHANNEL_USERNAME',
         '@goferscholars',
     ).strip().lstrip('@').casefold()
+    try:
+        configured_channel_id = int(
+            str(getattr(settings, 'TELEGRAM_CHANNEL_ID', '')).strip()
+        )
+    except (TypeError, ValueError):
+        configured_channel_id = 0
+    if not -9_223_372_036_854_775_808 <= configured_channel_id < 0:
+        return JsonResponse(
+            {'detail': 'Telegram channel ID is not configured.'},
+            status=503,
+        )
     received_channel = chat.get('username', '')
     if not isinstance(received_channel, str) or (
         received_channel.strip().lstrip('@').casefold() != configured_channel
@@ -94,13 +198,16 @@ def telegram_webhook(request):
             {'detail': 'Telegram channel and message IDs are required.'},
             status=400,
         )
+    if chat_id != configured_channel_id:
+        return JsonResponse({'ok': True, 'accepted': False})
 
     message_text = message.get('text') or message.get('caption') or ''
     if not isinstance(message_text, str):
         return JsonResponse({'detail': 'Message text must be a string.'}, status=400)
     if len(message_text) > MAX_TELEGRAM_MESSAGE_LENGTH:
         return JsonResponse({'detail': 'Message text is too long.'}, status=413)
-    if not message_text.strip():
+    metadata = _message_metadata(message)
+    if not message_text.strip() and not metadata['attachments']:
         return JsonResponse({'ok': True, 'accepted': False})
 
     message_date = message.get('date')
@@ -119,31 +226,87 @@ def telegram_webhook(request):
     announcement_url = (
         f'https://t.me/{channel_username}/{message_id}'
     )
-    draft, created = TelegramAnnouncementDraft.objects.get_or_create(
-        telegram_chat_id=chat_id,
-        telegram_message_id=message_id,
-        defaults={
-            'telegram_update_id': update_id,
-            'channel_username': channel_username,
-            'message_date': message_date,
-            'announcement_url': announcement_url,
-            'message_text': message_text,
-        },
-    )
-    if not created and draft.status == 'PENDING':
-        draft.telegram_update_id = update_id
-        draft.channel_username = channel_username
-        draft.message_date = message_date
-        draft.announcement_url = announcement_url
-        draft.message_text = message_text
-        draft.save(update_fields=[
-            'telegram_update_id',
-            'channel_username',
-            'message_date',
-            'announcement_url',
-            'message_text',
-            'updated_at',
-        ])
+    with transaction.atomic():
+        draft, created = TelegramAnnouncementDraft.objects.get_or_create(
+            telegram_chat_id=chat_id,
+            telegram_message_id=message_id,
+            defaults={
+                'telegram_update_id': update_id,
+                'channel_username': channel_username,
+                'message_date': message_date,
+                'announcement_url': announcement_url,
+                'message_text': message_text,
+                'message_metadata': metadata,
+            },
+        )
+        if created:
+            extracted_data, missing_information = extract_opportunity_data(
+                message_text,
+                metadata['entities'],
+            )
+            draft.extracted_data = extracted_data
+            draft.missing_information = missing_information
+            draft.save(update_fields=[
+                'extracted_data',
+                'missing_information',
+                'updated_at',
+            ])
+            TelegramSubmissionEvent.objects.create(
+                submission=draft,
+                action='RECEIVED',
+                details={'attachment_count': len(metadata['attachments'])},
+            )
+            TelegramSubmissionEvent.objects.create(
+                submission=draft,
+                action='EXTRACTED',
+                details={'missing_information': missing_information},
+            )
+        elif draft.message_text != message_text or draft.message_metadata != metadata:
+            was_published = draft.status == 'PUBLISHED'
+            _invalidate_linked_listing(draft)
+            if was_published:
+                TelegramSubmissionEvent.objects.create(
+                    submission=draft,
+                    action='UNPUBLISHED',
+                    details={'reason': 'Telegram channel post was edited.'},
+                )
+            extracted_data, missing_information = extract_opportunity_data(
+                message_text,
+                metadata['entities'],
+            )
+            draft.telegram_update_id = update_id
+            draft.channel_username = channel_username
+            draft.message_date = message_date
+            draft.announcement_url = announcement_url
+            draft.message_text = message_text
+            draft.message_metadata = metadata
+            draft.extracted_data = extracted_data
+            draft.missing_information = missing_information
+            draft.verification_status = 'NEEDS_REVIEW'
+            draft.verification_evidence = []
+            draft.official_source_url = ''
+            draft.official_application_url = ''
+            draft.duplicate_opportunity = None
+            draft.duplicate_scholarship = None
+            draft.processing_status = 'PENDING'
+            draft.processing_started_at = None
+            draft.processed_at = None
+            draft.last_processing_error = ''
+            draft.status = 'PENDING'
+            draft.reviewed_by = None
+            draft.reviewed_at = None
+            draft.approved_by = None
+            draft.approved_at = None
+            draft.save()
+            TelegramSubmissionEvent.objects.create(
+                submission=draft,
+                action='EDITED',
+                details={'telegram_update_id': update_id},
+            )
+        else:
+            draft.telegram_update_id = update_id
+            draft.message_date = message_date
+            draft.save(update_fields=['telegram_update_id', 'message_date', 'updated_at'])
 
     return JsonResponse({
         'ok': True,

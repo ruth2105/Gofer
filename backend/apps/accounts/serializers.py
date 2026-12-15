@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from .models import User, normalize_email_address
+from .phone_verification import normalize_ethiopian_mobile
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -110,14 +111,25 @@ class UserSerializer(serializers.ModelSerializer):
     """Serializer for User model."""
     
     full_name = serializers.CharField(source='get_full_name', read_only=True)
+    phone_verified = serializers.SerializerMethodField()
     
     class Meta:
         model = User
         fields = (
             'id', 'email', 'first_name', 'last_name', 'full_name',
-            'phone_number', 'role', 'is_verified', 'date_joined'
+            'phone_number', 'role', 'is_verified', 'phone_verified', 'date_joined'
         )
-        read_only_fields = ('id', 'email', 'role', 'is_verified', 'date_joined')
+        read_only_fields = (
+            'id',
+            'email',
+            'role',
+            'is_verified',
+            'phone_verified',
+            'date_joined',
+        )
+
+    def get_phone_verified(self, obj):
+        return obj.phone_verified_at is not None
 
 
 class UserProfileUpdateSerializer(serializers.ModelSerializer):
@@ -134,6 +146,33 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
                 'Account roles and verification status cannot be changed here.'
             )
         return super().to_internal_value(data)
+
+    def update(self, instance, validated_data):
+        if (
+            'phone_number' in validated_data
+            and validated_data['phone_number'] != instance.phone_number
+        ):
+            instance.phone_verified_at = None
+        return super().update(instance, validated_data)
+
+
+class PhoneVerificationSendSerializer(serializers.Serializer):
+    phone_number = serializers.CharField(max_length=20)
+
+    def validate_phone_number(self, value):
+        try:
+            return normalize_ethiopian_mobile(value)
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+
+class PhoneVerificationCodeSerializer(serializers.Serializer):
+    code = serializers.RegexField(
+        regex=r'^\d{6}$',
+        max_length=6,
+        min_length=6,
+        trim_whitespace=False,
+    )
 
 
 class EmailVerificationSerializer(serializers.Serializer):
@@ -209,6 +248,12 @@ class PasswordChangeSerializer(serializers.Serializer):
 
 class ManagedUserSerializer(serializers.ModelSerializer):
     role = serializers.ChoiceField(choices=User.ROLE_CHOICES, required=False)
+    phone_verified = serializers.SerializerMethodField()
+    consultant_verification_status = serializers.CharField(
+        source='consultant_profile.verification_status',
+        read_only=True,
+        default='NOT_APPLICABLE',
+    )
 
     class Meta:
         model = User
@@ -218,9 +263,11 @@ class ManagedUserSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'phone_number',
+            'phone_verified',
             'role',
             'is_active',
             'is_verified',
+            'consultant_verification_status',
             'date_joined',
         )
         read_only_fields = ('id', 'email', 'is_verified', 'date_joined')
@@ -260,6 +307,11 @@ class ManagedUserSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         role = validated_data.get('role', instance.role)
+        if (
+            'phone_number' in validated_data
+            and validated_data['phone_number'] != instance.phone_number
+        ):
+            instance.phone_verified_at = None
         for field, value in validated_data.items():
             setattr(instance, field, value)
         if 'role' in validated_data:
@@ -268,13 +320,28 @@ class ManagedUserSerializer(serializers.ModelSerializer):
         instance.save()
         return instance
 
+    def get_phone_verified(self, obj):
+        return obj.phone_verified_at is not None
+
 
 class SecurityAuditEventSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     action = serializers.CharField(read_only=True)
     actor_id = serializers.UUIDField(read_only=True, allow_null=True)
+    actor_email = serializers.EmailField(read_only=True, allow_null=True)
     actor_role = serializers.CharField(read_only=True)
     target_id = serializers.UUIDField(read_only=True, allow_null=True)
+    target_email = serializers.EmailField(read_only=True, allow_null=True)
     target_role = serializers.CharField(read_only=True)
+    object_type = serializers.CharField(
+        source='details.object_type',
+        read_only=True,
+        default='',
+    )
+    object_id = serializers.CharField(
+        source='details.object_id',
+        read_only=True,
+        default='',
+    )
     details = serializers.JSONField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)

@@ -83,7 +83,8 @@ export function getRoleNavigation(role: UserRole): Array<{ href: string; label: 
   switch (role) {
     case 'STUDENT':
       return [
-        { href: '/student', label: 'Student Portal' },
+        { href: '/student', label: 'Dashboard' },
+        { href: '/student/scholarships', label: 'For You' },
         { href: '/student/applications', label: 'My Applications' },
         { href: '/student/consultations', label: 'My Consultations' },
         { href: '/student/profile', label: 'My Profile' },

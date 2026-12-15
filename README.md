@@ -149,6 +149,7 @@ dashboard and verified after deployment.
 - Exam preparation hub and information pages (`/exam-prep`, `/exam-prep/ielts`, `/exam-prep/toefl`, `/exam-prep/duolingo`)
 - About, services, contact, FAQ, privacy, terms, and disclaimer pages.
 - Student login and registration (`/student/login`, `/student/register`), email verification (`/student/verify-email`), authenticated profile (`/student`), and password-assistance notice (`/student/forgot-password`); password reset is not implemented.
+- Role-gated admin workspace (`/admin`) for opportunity moderation, official sources and collection runs, account management, services, consultations, reports/CSV export, and superadmin-only activity logs.
 
 ## 🎨 Design System
 

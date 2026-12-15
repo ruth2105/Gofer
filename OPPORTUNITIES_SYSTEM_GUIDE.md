@@ -2,7 +2,7 @@
 
 ## Overview
 
-GOFER EXAM provides a **comprehensive international opportunities platform** supporting:
+GOFER EXAM has a global opportunity data model supporting:
 
 ✅ **Scholarships** (via dedicated Scholarship model)
 ✅ **Jobs**
@@ -13,6 +13,10 @@ GOFER EXAM provides a **comprehensive international opportunities platform** sup
 ✅ **Research Opportunities**
 ✅ **Competitions**
 ✅ **Grants**
+
+Automatic collection is only available for sources with a supported adapter,
+database configuration, and explicit activation. A supported category does not
+by itself mean a live source currently supplies it.
 
 The system is built on two complementary models:
 1. **`Scholarship`** - Dedicated model for academic scholarships
@@ -149,9 +153,20 @@ excluded_nationalities = [...]
 **API Endpoints**:
 - ✅ `/api/v1/scholarships/` - List and retrieve scholarships
 - ✅ `/api/v1/opportunities/` - List and retrieve opportunities
+- ✅ `/api/v1/opportunities/for-you/` - Student-only deterministic opportunity matching
+- ✅ `/api/v1/applications/saved-opportunities/` - Student-owned save and application-status tracker
 - ✅ Public filtering by category, country, level, status
 - ✅ Nationality-based filtering
 - ✅ Search across title, organization, description
+
+The For You endpoint uses confirmed nationality and education-level fields.
+Missing or unstructured eligibility requirements are returned as
+`NEEDS_VERIFICATION`; the matcher does not interpret free text or use AI.
+Students can save only currently public, verified opportunities and set a
+private status of `SAVED`, `PLANNING`, or `APPLIED`. The additive
+`applications.0002_savedopportunity_and_more` migration creates this tracker
+without altering existing application records. Production migration and
+deployment remain subject to explicit approval.
 
 **Filtering**:
 - ✅ Category (JOB, INTERNSHIP, FELLOWSHIP, etc.)
@@ -170,17 +185,50 @@ excluded_nationalities = [...]
 - ✅ Rate limiting on public API
 - ✅ Source health monitoring
 
-### 🔧 Requires Configuration
+### Collection and rollout status
 
-**Source Collection**:
-- Automated collectors need to be configured per source
-- Collection scheduling needs to be activated
-- Official source registry needs to be populated
+The existing Render schedules already run collection every six hours and expire
+past-deadline listings daily. They collect only sources registered and activated
+in the production database. No production source rows are added automatically.
 
-**Admin Workflow**:
-- Admin interface for reviewing collected records
-- Bulk verification tools
-- Duplicate detection refinement
+The scholarship registry defines these official sources:
+
+- Chevening Scholarships
+- Erasmus Mundus Joint Masters (European Commission EACEA RSS)
+- Türkiye Scholarships Full-Time Programs
+- Japanese Government MEXT Scholarship
+- Commonwealth Master’s Scholarships
+
+The separate opportunity registry defines EURAXESS Research Job Listings and
+the U.S. National Science Foundation Funding Opportunities RSS feed. EURAXESS
+stages individual jobs from listing cards when some detail pages cannot be
+retrieved; these partial runs are marked degraded and require review. The NSF
+feed stages official grant-program pages, but entries may omit application
+deadlines, which administrators must verify from each official detail page
+before publishing. Both sources are inactive by default. A dedicated filtered
+internship feed and separate verified fellowship/training feeds have not been
+validated. Erasmus Mundus RSS entries are programme references, not confirmed,
+currently open scholarship awards.
+
+Registry commands list by default and create inactive source rows with `--apply`.
+A manual collection test can run against one inactive source; this does not
+activate it or publish its records. Activation requires a healthy collection run.
+
+```bash
+python manage.py register_official_scholarship_sources --apply
+python manage.py collect_scholarship_sources --source-id <UUID> --include-inactive
+python manage.py register_official_scholarship_sources --apply --activate
+
+python manage.py register_official_opportunity_sources --apply
+python manage.py collect_opportunity_sources --source-id <UUID> --include-inactive
+python manage.py register_official_opportunity_sources --apply --activate
+```
+
+For ongoing collection, the existing six-hour cron handles active sources.
+Review records in Django admin, use **Verify selected records** as an
+administrator, then explicitly publish the linked item under **Opportunities**.
+The legacy `publish_collected_opportunities --apply` command is disabled; it
+cannot create a synthetic administrator or bypass review.
 
 ---
 
@@ -188,14 +236,14 @@ excluded_nationalities = [...]
 
 ### Via Django Admin
 
-1. **Create OpportunitySource** (one-time per organization)
+1. **Register a supported source** (one-time per feed)
    ```
    - Name: "UN Jobs"
    - Organization: "United Nations"
    - Base URL: https://careers.un.org/
    - Source Type: ORGANIZATION
    - Collection Method: PERMITTED_HTML or API
-   - Is Active: True
+   - Keep inactive until a manual collection has succeeded
    ```
 
 2. **Collect Opportunities** (automated or manual)
@@ -203,10 +251,9 @@ excluded_nationalities = [...]
    - Manual: Create OpportunitySourceRecord directly
 
 3. **Review OpportunitySourceRecord**
-   - Set verification_status: VERIFIED
-   - Set verified_by: Current admin user
-   - Set verified_at: Current timestamp
-   - Link to Opportunity or Scholarship
+   - Confirm the source page, application URL, deadline, and extracted facts
+   - Correct the linked Opportunity and source-record facts before verification
+   - Use the admin action to mark the record verified
 
 4. **Create Opportunity**
    ```python
@@ -369,27 +416,25 @@ GET /api/v1/opportunities/?category=JOB&country=USA&compensation_status=PAID&nat
 ### Collection Workflow
 
 ```
-1. Configure OpportunitySource
+1. Register a supported OpportunitySource (inactive by default)
    ↓
-2. Automated Collector Runs (scheduled)
+2. Run a one-source manual collection check
    ↓
-3. Creates OpportunitySourceRecords (status: DISCOVERED)
+3. Creates linked OpportunitySourceRecords (status: NEEDS_REVIEW)
    ↓
-4. Admin Reviews (status: NEEDS_REVIEW)
+4. Activate the healthy source for scheduled collection
    ↓
-5. Admin Verifies (status: VERIFIED)
+5. Admin Reviews and verifies (status: VERIFIED)
    ↓
-6. Admin Links to Opportunity/Scholarship
+6. Admin explicitly publishes the Opportunity/Scholarship
    ↓
-7. Admin Publishes (is_published=True)
-   ↓
-8. Appears in Public API
+7. Appears in Public API and public frontend
 ```
 
 ### Duplicate Detection
 
 The system includes identity fingerprinting:
-- `identity_fingerprint`: Unique hash of title + organization + deadline
+- `identity_fingerprint`: Hash of normalized title + organization
 - `similarity_fingerprint`: Content similarity hash
 - `content_hash`: Full content hash
 

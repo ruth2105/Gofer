@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, permissions, status, viewsets
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters, generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -12,13 +13,16 @@ from rest_framework.views import APIView
 
 from apps.common.permissions import (
     IsAssignedConsultant,
+    IsAdminUser,
     IsConsultant,
     IsStudent,
     IsStudentOwner,
 )
 from apps.notifications.models import Notification
+from apps.accounts.audit import record_security_event
 from .models import Consultation
 from .serializers import (
+    AdminConsultationSerializer,
     ConsultantConsultationSerializer,
     ConsultantDirectorySerializer,
     ConsultantProfileSerializer,
@@ -181,6 +185,88 @@ class StudentConsultationViewSet(viewsets.ModelViewSet):
         consultation.student_feedback = serializer.validated_data.get('feedback', '')
         consultation.save(update_fields=['student_rating', 'student_feedback', 'updated_at'])
         return Response(self.get_serializer(consultation).data)
+
+
+class AdminConsultationViewSet(viewsets.ModelViewSet):
+    serializer_class = AdminConsultationSerializer
+    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    queryset = Consultation.objects.select_related(
+        'student',
+        'consultant',
+        'service',
+    ).all()
+    http_method_names = ('get', 'patch', 'put', 'head', 'options')
+    filter_backends = (
+        DjangoFilterBackend,
+        filters.SearchFilter,
+        filters.OrderingFilter,
+    )
+    filterset_fields = ('status', 'consultant', 'service')
+    search_fields = (
+        'student__first_name',
+        'student__last_name',
+        'student__email',
+        'consultant__first_name',
+        'consultant__last_name',
+        'consultant__email',
+        'title',
+    )
+    ordering_fields = ('scheduled_date', 'created_at', 'updated_at', 'status')
+    ordering = ('-scheduled_date', '-scheduled_time')
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        consultation = serializer.instance
+        before = {
+            'status': consultation.status,
+            'consultant_id': str(consultation.consultant_id),
+            'service_id': str(consultation.service_id) if consultation.service_id else None,
+        }
+        updated = serializer.save(
+            completed_at=(
+                timezone.now()
+                if serializer.validated_data.get('status') == 'COMPLETED'
+                and consultation.status != 'COMPLETED'
+                else consultation.completed_at
+            )
+        )
+        after = {
+            'status': updated.status,
+            'consultant_id': str(updated.consultant_id),
+            'service_id': str(updated.service_id) if updated.service_id else None,
+        }
+        if before != after:
+            record_security_event(
+                'ADMIN_CONSULTATION_UPDATED',
+                actor=self.request.user,
+                details={
+                    'object_type': 'consultation',
+                    'object_id': str(updated.pk),
+                    'before': before,
+                    'after': after,
+                },
+            )
+
+        if before['status'] != updated.status:
+            Notification.create_notification(
+                user=updated.student,
+                type='CONSULTATION',
+                title='Consultation status updated',
+                message=f'Your consultation "{updated.title}" is now {updated.get_status_display().lower()}.',
+                action_url='/student/consultations',
+                action_text='View consultation',
+                consultation=updated,
+            )
+        if before['consultant_id'] != str(updated.consultant_id):
+            Notification.create_notification(
+                user=updated.consultant,
+                type='CONSULTATION',
+                title='Consultation assigned',
+                message=f'A consultation request "{updated.title}" has been assigned to you.',
+                action_url='/consultant/consultations',
+                action_text='View consultation',
+                consultation=updated,
+            )
 
 
 class ConsultantAssignedConsultationsView(generics.ListAPIView):

@@ -34,14 +34,9 @@ export const Navigation: React.FC = () => {
 
   const navLinks = [
     { href: '/', label: 'Home' },
-    { href: '/opportunities', label: 'Opportunities' },
-    { href: '/scholarships', label: 'Scholarships' },
-    { href: '/universities', label: 'Universities' },
+    { href: '/opportunities', label: 'Discover Opportunities' },
     { href: '/study-abroad', label: 'Study Abroad' },
-    { href: '/exam-prep', label: 'Exam Prep' },
     { href: '/services', label: 'Services' },
-    { href: '/about', label: 'About' },
-    { href: '/contact', label: 'Contact' }
   ];
   const accountLinks = user ? getRoleNavigation(user.role) : [];
   
@@ -98,7 +93,7 @@ export const Navigation: React.FC = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <div className="hidden xl:flex items-center space-x-1">
+          <div className="hidden 2xl:flex items-center space-x-1">
             {navLinks.map((link) => {
               const active = isActive(link.href);
               return (
@@ -147,7 +142,7 @@ export const Navigation: React.FC = () => {
           </div>
 
           {/* CTA Buttons */}
-          <div className="hidden xl:flex items-center space-x-3">
+          <div className="hidden 2xl:flex items-center space-x-3">
             {status === 'authenticated' ? (
               <Button variant="ghost" size="sm" onClick={handleSignOut}>
                 Sign Out
@@ -173,7 +168,7 @@ export const Navigation: React.FC = () => {
             ref={menuButtonRef}
             onClick={() => setIsOpen(!isOpen)}
             className={cn(
-              "xl:hidden p-2 rounded-md transition-all duration-200",
+              "2xl:hidden p-2 rounded-md transition-all duration-200",
               "text-gray-700 hover:bg-primary-50 hover:text-primary-700",
               "focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-gold/40",
               "active:scale-95"
@@ -192,7 +187,7 @@ export const Navigation: React.FC = () => {
       <div
         id="mobile-menu"
         className={cn(
-          "xl:hidden bg-white border-t overflow-y-auto transition-all duration-300 ease-in-out",
+          "2xl:hidden bg-white border-t overflow-y-auto transition-all duration-300 ease-in-out",
           isOpen ? "max-h-[calc(100dvh-4rem)] opacity-100" : "max-h-0 opacity-0"
         )}
         aria-hidden={!isOpen}

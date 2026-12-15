@@ -12,7 +12,16 @@ from .models import SecurityAuditEvent, User
 class UserAdmin(BaseUserAdmin):
     """Custom admin for User model."""
     
-    list_display = ('email', 'first_name', 'last_name', 'role', 'is_active', 'is_verified', 'date_joined')
+    list_display = (
+        'email',
+        'first_name',
+        'last_name',
+        'role',
+        'is_active',
+        'is_verified',
+        'phone_verified',
+        'date_joined',
+    )
     list_filter = ('role', 'is_active', 'is_verified', 'is_staff', 'date_joined')
     search_fields = ('email', 'first_name', 'last_name')
     ordering = ('-date_joined',)
@@ -20,7 +29,7 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
         ('Personal Info', {'fields': ('first_name', 'last_name', 'phone_number')}),
-        ('Permissions', {'fields': ('role', 'is_active', 'is_verified', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        ('Permissions', {'fields': ('role', 'is_active', 'is_verified', 'phone_verified_at', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Important Dates', {'fields': ('last_login', 'date_joined')}),
     )
     
@@ -31,7 +40,11 @@ class UserAdmin(BaseUserAdmin):
         }),
     )
     
-    readonly_fields = ('date_joined', 'last_login', 'is_verified')
+    readonly_fields = ('date_joined', 'last_login', 'is_verified', 'phone_verified_at')
+
+    @admin.display(boolean=True, description='Phone verified')
+    def phone_verified(self, obj):
+        return obj.phone_verified_at is not None
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = set(self.readonly_fields) | {
@@ -51,11 +64,16 @@ class UserAdmin(BaseUserAdmin):
 
     def save_model(self, request, obj, form, change):
         previous_active = None
+        previous_phone_number = None
         if change:
-            previous_active = User.objects.values_list(
+            previous_values = User.objects.values(
                 'is_active',
-                flat=True,
+                'phone_number',
             ).get(pk=obj.pk)
+            previous_active = previous_values['is_active']
+            previous_phone_number = previous_values['phone_number']
+            if previous_phone_number != obj.phone_number:
+                obj.phone_verified_at = None
         super().save_model(request, obj, form, change)
         if change and previous_active != obj.is_active:
             record_security_event(

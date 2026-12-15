@@ -67,14 +67,24 @@ export default function StudyAbroadPage() {
       <Navigation />
       <main id="main-content" tabIndex={-1}>
 
-      <section className="bg-primary-900 text-white py-16">
+      <section className="bg-brand-navy py-16 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
             <Globe className="mx-auto mb-4 text-brand-gold" size={48} />
             <h1 className="text-4xl md:text-5xl font-bold mb-4">Study Abroad Destinations</h1>
             <p className="text-xl text-gray-200 max-w-2xl mx-auto">
-              Explore destinations with information maintained by Gofer Exam.
+              Compare the destination information currently available, then confirm requirements with official sources.
             </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link href="/scholarships">
+                <Button variant="primary">Browse scholarships</Button>
+              </Link>
+              <Link href="/opportunities">
+                <Button variant="outline" className="border-white/60 text-white hover:bg-white/10">
+                  Browse opportunities
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -177,6 +187,30 @@ export default function StudyAbroadPage() {
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {(destination.official_education_website || destination.embassy_website) && (
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 border-t border-gray-100 pt-4 text-sm">
+                        {destination.official_education_website && (
+                          <a
+                            href={destination.official_education_website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-900"
+                          >
+                            Official education information
+                          </a>
+                        )}
+                        {destination.embassy_website && (
+                          <a
+                            href={destination.embassy_website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-900"
+                          >
+                            Embassy information
+                          </a>
+                        )}
+                      </div>
                     )}
                     <Link href={`/study-abroad/${destination.slug}`}>
                       <Button variant="primary" className="w-full">

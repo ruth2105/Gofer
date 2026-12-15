@@ -1,5 +1,8 @@
+import csv
+
+from django.http import HttpResponse
 from django.utils import timezone
-from django.db.models import Count
+from django.db.models import Count, Q
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -20,51 +23,216 @@ from apps.common.permissions import (
 from apps.consultations.models import Consultation
 from apps.destinations.models import Destination
 from apps.notifications.models import Notification
+from apps.opportunities.models import (
+    CollectionRun,
+    Opportunity,
+    OpportunitySource,
+    OpportunitySourceRecord,
+)
+from apps.opportunities.querysets import public_opportunities
 from apps.scholarships.models import Scholarship
 from apps.services.models import Service
 from apps.universities.models import University
-from .models import Application
-from .serializers import ApplicationSerializer, ConsultantApplicationSerializer
+from .models import Application, SavedOpportunity
+from .serializers import (
+    ApplicationSerializer,
+    ConsultantApplicationSerializer,
+    SavedOpportunitySerializer,
+)
 
 
 class AdminOverviewView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
 
     def get(self, request):
-        application_status_counts = Application.objects.values('status').annotate(
-            count=Count('id')
-        )
-        consultation_status_counts = Consultation.objects.values('status').annotate(
-            count=Count('id')
-        )
-
+        report = build_admin_report()
         return Response({
             'users': {
-                'students': User.objects.filter(role='STUDENT').count(),
-                'consultants': User.objects.filter(role='CONSULTANT').count(),
-                'administrators': User.objects.filter(role__in=['ADMIN', 'SUPERADMIN']).count(),
+                'students': report['users']['students'],
+                'consultants': report['users']['consultants'],
+                'administrators': report['users']['administrators'],
             },
-            'catalogues': {
-                'published_scholarships': Scholarship.objects.filter(is_published=True).count(),
-                'universities': University.objects.count(),
-                'destinations': Destination.objects.count(),
-                'active_services': Service.objects.filter(is_active=True).count(),
+            'catalogues': report['catalogues'],
+            'opportunities': {
+                'published': report['opportunities']['published'],
+                'pending_review': report['opportunities']['pending_review'],
+                'active_sources': report['opportunities']['active_sources'],
             },
-            'applications': {
-                'total': Application.objects.count(),
-                'by_status': {
-                    item['status']: item['count']
-                    for item in application_status_counts
-                },
-            },
-            'consultations': {
-                'total': Consultation.objects.count(),
-                'by_status': {
-                    item['status']: item['count']
-                    for item in consultation_status_counts
-                },
-            },
+            'applications': report['applications'],
+            'consultations': report['consultations'],
         })
+
+
+def build_admin_report():
+    application_status_counts = Application.objects.values('status').annotate(
+        count=Count('id')
+    )
+    consultation_status_counts = Consultation.objects.values('status').annotate(
+        count=Count('id')
+    )
+    saved_status_counts = SavedOpportunity.objects.values('status').annotate(
+        count=Count('id')
+    )
+    collection_status_counts = dict(
+        CollectionRun.objects.values('status')
+        .annotate(count=Count('id'))
+        .values_list('status', 'count')
+    )
+    collection_total = sum(collection_status_counts.values())
+    completed_runs = sum(
+        collection_status_counts.get(run_status, 0)
+        for run_status in ('SUCCEEDED', 'PARTIAL', 'FAILED')
+    )
+    succeeded_runs = collection_status_counts.get('SUCCEEDED', 0)
+    collection_success_rate = round(
+        succeeded_runs / completed_runs * 100,
+        1,
+    ) if completed_runs else 0
+    categories = list(
+        Opportunity.objects.values('category')
+        .annotate(count=Count('id'))
+        .order_by('category')
+    )
+    sources = list(
+        OpportunitySource.objects.annotate(
+            record_count=Count('source_records', distinct=True),
+            verified_record_count=Count(
+                'source_records',
+                filter=Q(source_records__verification_status='VERIFIED'),
+                distinct=True,
+            ),
+            run_count=Count('collection_runs', distinct=True),
+        )
+        .order_by('name')
+        .values(
+            'id',
+            'name',
+            'is_active',
+            'reliability_status',
+            'record_count',
+            'verified_record_count',
+            'run_count',
+            'last_success_at',
+            'last_failure_at',
+        )
+    )
+
+    return {
+        'as_of': timezone.now().isoformat(),
+        'users': {
+            'registered': User.objects.count(),
+            'students': User.objects.filter(role='STUDENT').count(),
+            'consultants': User.objects.filter(role='CONSULTANT').count(),
+            'administrators': User.objects.filter(role__in=['ADMIN', 'SUPERADMIN']).count(),
+            'active_students': User.objects.filter(role='STUDENT', is_active=True).count(),
+            'active_consultants': User.objects.filter(role='CONSULTANT', is_active=True).count(),
+            'verified_students': User.objects.filter(role='STUDENT', is_verified=True).count(),
+        },
+        'catalogues': {
+            'published_scholarships': Scholarship.objects.filter(is_published=True).count(),
+            'universities': University.objects.count(),
+            'destinations': Destination.objects.count(),
+            'active_services': Service.objects.filter(is_active=True).count(),
+        },
+        'opportunities': {
+            'total': Opportunity.objects.count(),
+            'published': public_opportunities().count(),
+            'pending_review': OpportunitySourceRecord.objects.filter(
+                opportunity__isnull=False,
+                verification_status__in=('DISCOVERED', 'NEEDS_REVIEW'),
+            ).values('opportunity_id').distinct().count(),
+            'active_sources': OpportunitySource.objects.filter(is_active=True).count(),
+            'categories': categories,
+            'sources': sources,
+        },
+        'applications': {
+            'total': Application.objects.count(),
+            'by_status': {
+                item['status']: item['count']
+                for item in application_status_counts
+            },
+        },
+        'saved_opportunities': {
+            'total': SavedOpportunity.objects.count(),
+            'by_status': {
+                item['status']: item['count']
+                for item in saved_status_counts
+            },
+        },
+        'consultations': {
+            'total': Consultation.objects.count(),
+            'by_status': {
+                item['status']: item['count']
+                for item in consultation_status_counts
+            },
+        },
+        'collections': {
+            'total': collection_total,
+            'by_status': collection_status_counts,
+            'success_rate': collection_success_rate,
+            'failed': collection_status_counts.get('FAILED', 0),
+            'partial': collection_status_counts.get('PARTIAL', 0),
+        },
+    }
+
+
+class AdminReportView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        return Response(build_admin_report())
+
+
+class AdminReportCsvView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        report = build_admin_report()
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="gofer-admin-report.csv"'
+        writer = csv.writer(response)
+        writer.writerow(('report_group', 'label', 'value', 'as_of'))
+        as_of = report['as_of']
+
+        def write_value(group, label, value):
+            writer.writerow(
+                (_safe_csv_cell(group), _safe_csv_cell(label), _safe_csv_cell(value), as_of)
+            )
+
+        for group in (
+            'users',
+            'catalogues',
+            'opportunities',
+            'applications',
+            'saved_opportunities',
+            'consultations',
+            'collections',
+        ):
+            section = report[group]
+            for key, value in section.items():
+                if isinstance(value, dict):
+                    for nested_key, nested_value in value.items():
+                        if isinstance(nested_value, (str, int, float)):
+                            write_value(group, f'{key}.{nested_key}', nested_value)
+                elif isinstance(value, (str, int, float)):
+                    write_value(group, key, value)
+
+        for row in report['opportunities']['categories']:
+            write_value('opportunity_categories', row['category'], row['count'])
+        for row in report['opportunities']['sources']:
+            write_value(
+                'opportunity_sources',
+                row['name'],
+                f"records={row['record_count']}; verified={row['verified_record_count']}; runs={row['run_count']}",
+            )
+        return response
+
+
+def _safe_csv_cell(value):
+    cell = str(value)
+    if cell.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return f"'{cell}"
+    return cell
 
 
 class ConsultantAssignedApplicationsView(ListAPIView):
@@ -179,3 +347,20 @@ class ApplicationViewSet(
 
         application.add_status_update('WITHDRAWN', 'Withdrawn by the student.')
         return Response(self.get_serializer(application).data, status=status.HTTP_200_OK)
+
+
+class SavedOpportunityViewSet(viewsets.ModelViewSet):
+    serializer_class = SavedOpportunitySerializer
+    permission_classes = [permissions.IsAuthenticated, IsStudent]
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        return (
+            SavedOpportunity.objects
+            .filter(student=self.request.user)
+            .select_related('opportunity')
+            .prefetch_related('opportunity__source_records__source')
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(student=self.request.user)

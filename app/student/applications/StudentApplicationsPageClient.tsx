@@ -4,13 +4,20 @@ import axios from 'axios';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, FileText } from 'lucide-react';
+import { Bookmark, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { api, ApplicationApiRecord, PaginatedResponse, ScholarshipApiRecord, UniversityApiRecord } from '@/lib/api/client';
+import {
+  api,
+  ApplicationApiRecord,
+  PaginatedResponse,
+  SavedOpportunityApiRecord,
+  ScholarshipApiRecord,
+  UniversityApiRecord,
+} from '@/lib/api/client';
 import { getScholarships, getUniversities } from '@/lib/api/catalogues';
 import { getApiErrorMessage } from '@/lib/api/errors';
 
@@ -25,6 +32,7 @@ export default function StudentApplicationsPage() {
   const [authError, setAuthError] = useState(false);
   const [authErrorMessage, setAuthErrorMessage] = useState('');
   const [applications, setApplications] = useState<PaginatedResponse<ApplicationApiRecord> | null>(null);
+  const [savedOpportunities, setSavedOpportunities] = useState<SavedOpportunityApiRecord[]>([]);
   const [universities, setUniversities] = useState<UniversityApiRecord[]>([]);
   const [scholarships, setScholarships] = useState<ScholarshipApiRecord[]>([]);
   const [workflowLoading, setWorkflowLoading] = useState(true);
@@ -39,6 +47,7 @@ export default function StudentApplicationsPage() {
   const [notes, setNotes] = useState('');
   const [creating, setCreating] = useState(false);
   const [updatingApplicationId, setUpdatingApplicationId] = useState('');
+  const [updatingSavedOpportunityId, setUpdatingSavedOpportunityId] = useState('');
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -82,13 +91,15 @@ export default function StudentApplicationsPage() {
 
     Promise.all([
       api.applications.list({ page }),
+      api.applications.savedOpportunities.list(),
       getUniversities(),
       getScholarships(),
     ])
-      .then(([applicationPage, universityOptions, scholarshipOptions]) => {
+      .then(([applicationPage, savedPage, universityOptions, scholarshipOptions]) => {
         if (!active) return;
         setWorkflowError('');
         setApplications(applicationPage);
+        setSavedOpportunities(savedPage.results);
         setUniversities(universityOptions);
         setScholarships(scholarshipOptions);
       })
@@ -177,6 +188,37 @@ export default function StudentApplicationsPage() {
     setPage(nextPage);
   };
 
+  const updateSavedOpportunity = async (
+    saved: SavedOpportunityApiRecord,
+    status: SavedOpportunityApiRecord['status'],
+  ) => {
+    setUpdatingSavedOpportunityId(saved.id);
+    setWorkflowError('');
+    try {
+      const updated = await api.applications.savedOpportunities.update(saved.id, { status });
+      setSavedOpportunities((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (error: unknown) {
+      setWorkflowError(getApiErrorMessage(error, 'The saved opportunity status could not be updated.'));
+    } finally {
+      setUpdatingSavedOpportunityId('');
+    }
+  };
+
+  const removeSavedOpportunity = async (saved: SavedOpportunityApiRecord) => {
+    if (!window.confirm(`Remove "${saved.opportunity_details.title}" from your saved opportunities?`)) return;
+
+    setUpdatingSavedOpportunityId(saved.id);
+    setWorkflowError('');
+    try {
+      await api.applications.savedOpportunities.remove(saved.id);
+      setSavedOpportunities((current) => current.filter((item) => item.id !== saved.id));
+    } catch (error: unknown) {
+      setWorkflowError(getApiErrorMessage(error, 'The saved opportunity could not be removed.'));
+    } finally {
+      setUpdatingSavedOpportunityId('');
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -242,6 +284,103 @@ export default function StudentApplicationsPage() {
               {workflowError}
             </p>
           )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Bookmark size={20} aria-hidden="true" />
+                Saved opportunities
+              </CardTitle>
+              <CardDescription>
+                Track opportunities you plan to apply for. Status changes update your private tracker only.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {workflowLoading ? (
+                <p className="py-6 text-center text-gray-600" role="status">Loading saved opportunities…</p>
+              ) : savedOpportunities.length ? (
+                <div className="space-y-4">
+                  {savedOpportunities.map((saved) => {
+                    const opportunity = saved.opportunity_details;
+                    return (
+                      <article key={saved.id} className="rounded-lg border border-gray-200 p-4">
+                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                          <div>
+                            <h2 className="font-semibold text-gray-900">{opportunity.title}</h2>
+                            <p className="mt-1 text-sm text-gray-600">
+                              {opportunity.organization}
+                              {opportunity.country ? ` · ${opportunity.country}` : ''}
+                            </p>
+                            <p className="mt-2 text-sm text-gray-600">
+                              Deadline: {opportunity.application_deadline
+                                ? new Date(`${opportunity.application_deadline}T00:00:00`).toLocaleDateString()
+                                : 'Not specified'}
+                            </p>
+                          </div>
+                          <label className="text-sm font-medium text-gray-700">
+                            Status
+                            <select
+                              className="mt-1 block min-w-44 rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900"
+                              value={saved.status}
+                              disabled={Boolean(updatingSavedOpportunityId)}
+                              onChange={(event) => updateSavedOpportunity(
+                                saved,
+                                event.target.value as SavedOpportunityApiRecord['status'],
+                              )}
+                            >
+                              <option value="SAVED">Saved</option>
+                              <option value="PLANNING">Planning to apply</option>
+                              <option value="APPLIED">Applied externally</option>
+                            </select>
+                          </label>
+                        </div>
+                        {saved.applied_at && (
+                          <p className="mt-2 text-sm text-gray-600">
+                            Marked applied {new Date(saved.applied_at).toLocaleDateString()}
+                          </p>
+                        )}
+                        <div className="mt-4 flex flex-wrap gap-4">
+                          <Link
+                            className="inline-flex items-center gap-1 text-sm font-medium text-primary-700 hover:text-primary-900"
+                            href={`/opportunities/${encodeURIComponent(opportunity.slug)}`}
+                          >
+                            View details
+                          </Link>
+                          {(opportunity.application_url || opportunity.official_website) && (
+                            <a
+                              className="inline-flex items-center gap-1 text-sm font-medium text-primary-700 hover:text-primary-900"
+                              href={opportunity.application_url || opportunity.official_website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Official site <ExternalLink size={14} aria-hidden="true" />
+                            </a>
+                          )}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={Boolean(updatingSavedOpportunityId)}
+                            onClick={() => removeSavedOpportunity(saved)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            Remove
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-center">
+                  <p className="text-sm text-gray-600">You have not saved any opportunities yet.</p>
+                  <Link href="/student/scholarships" className="mt-3 inline-block font-semibold text-primary-700 underline">
+                    Explore your For You matches
+                  </Link>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
             <Card>

@@ -76,6 +76,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     first_name = models.CharField(max_length=150, blank=True)
     last_name = models.CharField(max_length=150, blank=True)
     phone_number = models.CharField(max_length=20, blank=True)
+    phone_verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='When the current phone number was verified.',
+    )
     
     # Role and permissions
     role = models.CharField(
@@ -169,6 +174,34 @@ class EmailVerificationToken(models.Model):
 
     def __str__(self):
         return f'Email verification for {self.user_id}'
+
+
+class PhoneVerificationChallenge(models.Model):
+    """One active, expiring phone OTP per account; only a password hash is stored."""
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='phone_verification_challenge',
+    )
+    phone_number = models.CharField(max_length=20)
+    otp_hash = models.CharField(max_length=128)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    last_sent_at = models.DateTimeField()
+    send_window_started_at = models.DateTimeField()
+    send_count = models.PositiveSmallIntegerField(default=0)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    provider_message_sid = models.CharField(max_length=34, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['expires_at']),
+        ]
+
+    def __str__(self):
+        return f'Phone verification for {self.user_id}'
 
 
 class SecurityAuditEvent(models.Model):

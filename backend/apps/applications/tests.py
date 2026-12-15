@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
+from apps.opportunities.models import Opportunity
 from apps.notifications.models import Notification
 from apps.opportunities.models import (
     CollectionRun,
@@ -13,7 +14,7 @@ from apps.opportunities.models import (
 )
 from apps.scholarships.models import Scholarship
 from apps.universities.models import University
-from .models import Application
+from .models import Application, SavedOpportunity
 
 
 class ApplicationApiTests(APITestCase):
@@ -45,6 +46,56 @@ class ApplicationApiTests(APITestCase):
             application_type='UNIVERSITY',
             university=self.university,
         )
+
+    def create_public_opportunity(self, **overrides):
+        data = {
+            'title': 'Research Internship',
+            'description': 'A verified research internship.',
+            'organization': 'Example Institute',
+            'category': 'INTERNSHIP',
+            'application_deadline': date(2027, 1, 1),
+            'application_url': 'https://example.org/apply/',
+            **overrides,
+        }
+        opportunity = Opportunity.objects.create(**data)
+        reviewer = User.objects.create_user(
+            email=f'opportunity-reviewer-{opportunity.pk}@example.com',
+            password='SecurePassword123!',
+            role='ADMIN',
+        )
+        source = OpportunitySource.objects.create(
+            name=f'Official opportunity source {opportunity.pk}',
+            organization=opportunity.organization,
+            base_url=f'https://{opportunity.pk}.example.org/',
+            source_type='OFFICIAL_PROVIDER',
+            collection_method='API',
+            is_active=True,
+        )
+        run = CollectionRun.objects.create(source=source)
+        OpportunitySourceRecord.objects.create(
+            source=source,
+            collection_run=run,
+            opportunity=opportunity,
+            source_record_key=f'opportunity-{opportunity.pk}',
+            official_source_url=f'https://{opportunity.pk}.example.org/listing/',
+            official_application_url=opportunity.application_url,
+            source_title=opportunity.title,
+            normalized_title=opportunity.title.lower(),
+            normalized_organization=opportunity.organization.lower(),
+            normalized_deadline=opportunity.application_deadline,
+            eligibility_scope=opportunity.eligibility_scope,
+            eligible_nationalities=opportunity.eligible_nationalities,
+            excluded_nationalities=opportunity.excluded_nationalities,
+            source_payload={'title': opportunity.title},
+            content_hash='a' * 64,
+            identity_fingerprint='b' * 64,
+            verification_status='VERIFIED',
+            verified_at=timezone.now(),
+            verified_by=reviewer,
+        )
+        opportunity.is_published = True
+        opportunity.save()
+        return opportunity
 
     def test_students_can_create_and_list_only_their_own_drafts(self):
         response = self.client.post(self.url, {
@@ -410,6 +461,67 @@ class ApplicationApiTests(APITestCase):
                 self.assertEqual(response.data['count'], 1)
                 self.assertEqual(response.data['results'][0]['id'], str(assigned.id))
 
+    def test_student_can_save_track_and_remove_a_public_opportunity(self):
+        opportunity = self.create_public_opportunity()
+        url = '/api/v1/applications/saved-opportunities/'
+
+        created = self.client.post(url, {'opportunity': str(opportunity.id)})
+
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        saved = SavedOpportunity.objects.get(student=self.student, opportunity=opportunity)
+        self.assertEqual(created.data['status'], 'SAVED')
+        self.assertEqual(
+            created.data['opportunity_details']['application_deadline'],
+            '2027-01-01',
+        )
+
+        updated = self.client.patch(
+            f'{url}{saved.id}/',
+            {'status': 'APPLIED', 'notes': 'Submitted through the provider portal.'},
+        )
+        saved.refresh_from_db()
+
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(saved.status, 'APPLIED')
+        self.assertIsNotNone(saved.applied_at)
+        self.assertEqual(saved.notes, 'Submitted through the provider portal.')
+
+        removed = self.client.delete(f'{url}{saved.id}/')
+        self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(SavedOpportunity.objects.filter(pk=saved.pk).exists())
+
+    def test_students_cannot_save_unpublished_opportunities(self):
+        opportunity = Opportunity.objects.create(
+            title='Unpublished research internship',
+            description='Not available to students.',
+            organization='Example Institute',
+            category='INTERNSHIP',
+            application_url='https://example.org/private/',
+        )
+
+        response = self.client.post(
+            '/api/v1/applications/saved-opportunities/',
+            {'opportunity': str(opportunity.id)},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(SavedOpportunity.objects.exists())
+
+    def test_students_can_only_list_and_retrieve_their_own_saved_opportunities(self):
+        opportunity = self.create_public_opportunity()
+        other_saved = SavedOpportunity.objects.create(
+            student=self.other_student,
+            opportunity=opportunity,
+        )
+        url = '/api/v1/applications/saved-opportunities/'
+
+        list_response = self.client.get(url)
+        detail_response = self.client.get(f'{url}{other_saved.id}/')
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_response.data['count'], 0)
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_consultant_pagination_preserves_assignment_scope(self):
         consultant = User.objects.create_user(
             email='consultant@example.com',
@@ -570,10 +682,33 @@ class ApplicationApiTests(APITestCase):
         self.assertEqual(response.data['users']['students'], 2)
         self.assertEqual(response.data['users']['administrators'], 1)
         self.assertEqual(response.data['catalogues']['universities'], 1)
+        self.assertEqual(response.data['opportunities'], {
+            'published': 0,
+            'pending_review': 0,
+            'active_sources': 0,
+        })
         self.assertEqual(response.data['applications']['total'], 1)
         self.assertEqual(response.data['applications']['by_status'], {'DRAFT': 1})
         self.assertNotIn('results', response.data)
         self.assertNotIn('email', response.data)
+
+    def test_admin_overview_counts_verified_public_opportunities(self):
+        administrator = User.objects.create_user(
+            email='opportunity-admin@example.com',
+            password='SecurePassword123!',
+            role='ADMIN',
+        )
+        self.create_public_opportunity()
+        self.client.force_authenticate(user=administrator)
+
+        response = self.client.get('/api/v1/applications/admin/overview/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['opportunities'], {
+            'published': 1,
+            'pending_review': 0,
+            'active_sources': 1,
+        })
 
     def test_superadmin_can_view_admin_overview(self):
         superadmin = User.objects.create_user(
@@ -606,6 +741,11 @@ class ApplicationApiTests(APITestCase):
         self.assertEqual(response.data['consultations'], {
             'total': 0,
             'by_status': {},
+        })
+        self.assertEqual(response.data['opportunities'], {
+            'published': 0,
+            'pending_review': 0,
+            'active_sources': 0,
         })
 
     def test_assigned_consultant_can_start_review_of_submitted_application(self):

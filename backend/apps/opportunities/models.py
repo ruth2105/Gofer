@@ -380,12 +380,15 @@ class Opportunity(models.Model):
         ('EXCHANGE', 'Exchange Program'),
         ('TRAINING', 'Training'),
         ('RESEARCH', 'Research'),
+        ('CONFERENCE', 'Conference'),
+        ('VOLUNTEERING', 'Volunteering'),
         ('COMPETITION', 'Competition'),
         ('GRANT', 'Grant'),
         ('OTHER', 'Other'),
     ]
 
     LEVEL_CHOICES = [
+        ('UNKNOWN', 'Not confirmed'),
         ('HIGH_SCHOOL', 'High School'),
         ('UNDERGRADUATE', 'Undergraduate'),
         ('GRADUATE', 'Graduate'),
@@ -878,7 +881,11 @@ class OpportunitySourceRecord(models.Model):
         if not isinstance(self.source_payload, dict):
             return 'UNKNOWN'
         kind = self.source_payload.get('record_kind', 'SCHOLARSHIP')
-        return kind if kind in ('SCHOLARSHIP', 'PROGRAM_REFERENCE') else 'UNKNOWN'
+        return kind if kind in (
+            'SCHOLARSHIP',
+            'PROGRAM_REFERENCE',
+            'OPPORTUNITY',
+        ) else 'UNKNOWN'
 
     def clean(self):
         self.official_source_url = normalize_url(
@@ -1173,18 +1180,37 @@ class OpportunitySourceRecord(models.Model):
 
 
 class TelegramAnnouncementDraft(models.Model):
-    """A channel post awaiting manual review before becoming a listing."""
+    """A Telegram channel post awaiting official-source verification and review."""
 
     STATUS_CHOICES = [
-            ('PENDING', 'Pending review'),
-            ('REVIEWED', 'Reviewed'),
-            ('DISMISSED', 'Dismissed'),
+        ('PENDING', 'Pending review'),
+        ('REVIEWED', 'Reviewed'),
+        ('APPROVED', 'Approved'),
+        ('PUBLISHED', 'Published'),
+        ('REJECTED', 'Rejected'),
+        ('DISMISSED', 'Dismissed'),
+    ]
+
+    VERIFICATION_STATUS_CHOICES = [
+        ('UNVERIFIED', 'Unverified'),
+        ('NEEDS_REVIEW', 'Needs review'),
+        ('VERIFIED', 'Verified'),
+        ('DUPLICATE', 'Duplicate'),
+        ('EXPIRED', 'Expired'),
+        ('SOURCE_UNAVAILABLE', 'Source unavailable'),
+    ]
+
+    PROCESSING_STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('RUNNING', 'Running'),
+        ('SUCCEEDED', 'Succeeded'),
+        ('FAILED', 'Failed'),
     ]
 
     id = models.UUIDField(
-            primary_key=True,
-            default=uuid.uuid4,
-            editable=False,
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
     )
     telegram_update_id = models.PositiveBigIntegerField(unique=True)
     telegram_chat_id = models.BigIntegerField()
@@ -1193,28 +1219,134 @@ class TelegramAnnouncementDraft(models.Model):
     message_date = models.DateTimeField(null=True, blank=True)
     announcement_url = models.URLField()
     message_text = models.TextField()
+    message_metadata = models.JSONField(default=dict, blank=True)
+    extracted_data = models.JSONField(default=dict, blank=True)
+    missing_information = models.JSONField(default=list, blank=True)
+    verification_status = models.CharField(
+        max_length=25,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default='UNVERIFIED',
+    )
+    verification_evidence = models.JSONField(default=list, blank=True)
+    official_source_url = models.URLField(blank=True)
+    official_application_url = models.URLField(blank=True)
+    duplicate_opportunity = models.ForeignKey(
+        Opportunity,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='duplicate_telegram_submissions',
+    )
+    duplicate_scholarship = models.ForeignKey(
+        'scholarships.Scholarship',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='duplicate_telegram_submissions',
+    )
+    opportunity = models.ForeignKey(
+        Opportunity,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='telegram_submissions',
+    )
+    scholarship = models.ForeignKey(
+        'scholarships.Scholarship',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='telegram_submissions',
+    )
+    processing_status = models.CharField(
+        max_length=20,
+        choices=PROCESSING_STATUS_CHOICES,
+        default='PENDING',
+    )
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    last_processing_error = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_telegram_submissions',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approved_telegram_submissions',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(
-            max_length=20,
-            choices=STATUS_CHOICES,
-            default='PENDING',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='PENDING',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-            ordering = ['-created_at']
-            constraints = [
-                models.UniqueConstraint(
-                    fields=['telegram_chat_id', 'telegram_message_id'],
-                    name='telegram_channel_message_unique',
-                ),
-            ]
-            indexes = [
-                models.Index(fields=['status', 'created_at']),
-            ]
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['telegram_chat_id', 'telegram_message_id'],
+                name='telegram_channel_message_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['status', 'created_at']),
+            models.Index(fields=['processing_status', 'created_at']),
+            models.Index(fields=['verification_status', 'created_at']),
+        ]
 
     def __str__(self):
-            return f'{self.channel_username} post {self.telegram_message_id}'
+        return f'{self.channel_username} post {self.telegram_message_id}'
+
+
+class TelegramSubmissionEvent(models.Model):
+    """Auditable processing and moderation history for a Telegram submission."""
+
+    ACTION_CHOICES = [
+        ('RECEIVED', 'Received'),
+        ('EDITED', 'Edited'),
+        ('EXTRACTED', 'Extracted'),
+        ('SEARCHED', 'Official search completed'),
+        ('RETRY_STARTED', 'Search retry started'),
+        ('VERIFIED', 'Verified'),
+        ('REJECTED', 'Rejected'),
+        ('APPROVED', 'Approved'),
+        ('PUBLISHED', 'Published'),
+        ('UNPUBLISHED', 'Unpublished after source edit'),
+        ('EXPIRED', 'Expired'),
+        ('PROCESSING_FAILED', 'Processing failed'),
+    ]
+
+    submission = models.ForeignKey(
+        TelegramAnnouncementDraft,
+        on_delete=models.PROTECT,
+        related_name='events',
+    )
+    action = models.CharField(max_length=30, choices=ACTION_CHOICES)
+    actor = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='telegram_submission_events',
+    )
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['submission', 'created_at']),
+        ]
 
     def __str__(self):
-        return f'{self.source_title} ({self.source.name})'
+        return f'{self.submission} - {self.action}'

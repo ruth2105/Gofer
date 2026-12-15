@@ -149,3 +149,46 @@ class Application(models.Model):
         self.status_updates.append(update)
         self.status = status
         self.save()
+
+
+class SavedOpportunity(models.Model):
+    """A student's saved opportunity and personal application-tracking status."""
+
+    STATUS_CHOICES = [
+        ('SAVED', 'Saved'),
+        ('PLANNING', 'Planning to apply'),
+        ('APPLIED', 'Applied externally'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.CASCADE,
+        related_name='saved_opportunities',
+        limit_choices_to={'role': 'STUDENT'},
+    )
+    opportunity = models.ForeignKey(
+        'opportunities.Opportunity',
+        on_delete=models.CASCADE,
+        related_name='student_saves',
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='SAVED')
+    notes = models.TextField(blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'opportunity'],
+                name='unique_student_saved_opportunity',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['student', 'status']),
+        ]
+
+    def __str__(self):
+        return f'{self.student.email} - {self.opportunity.title} ({self.status})'

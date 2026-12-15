@@ -2,7 +2,12 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from apps.opportunities.models import Opportunity, OpportunitySourceRecord
+from apps.opportunities.models import (
+    Opportunity,
+    OpportunitySourceRecord,
+    TelegramAnnouncementDraft,
+    TelegramSubmissionEvent,
+)
 from apps.scholarships.models import Scholarship
 
 
@@ -44,10 +49,31 @@ class Command(BaseCommand):
                 updated_at=timezone.now(),
             )
 
+            expired_submissions = 0
+            for submission in TelegramAnnouncementDraft.objects.filter(
+                extracted_data__application_deadline__lt=today.isoformat(),
+            ).exclude(
+                verification_status='EXPIRED',
+            ).only(
+                'id',
+                'extracted_data',
+                'verification_status',
+            ).iterator():
+                deadline = submission.extracted_data.get('application_deadline')
+                submission.verification_status = 'EXPIRED'
+                submission.save(update_fields=('verification_status', 'updated_at'))
+                TelegramSubmissionEvent.objects.create(
+                    submission=submission,
+                    action='EXPIRED',
+                    details={'application_deadline': deadline},
+                )
+                expired_submissions += 1
+
         self.stdout.write(
             'Maintenance complete: '
             f'expired_scholarships={expired_scholarships}; '
             f'expired_opportunities={expired_opportunities}; '
             f'expired_source_records={expired_records}; '
+            f'expired_telegram_submissions={expired_submissions}; '
             f'date={today.isoformat()}'
         )

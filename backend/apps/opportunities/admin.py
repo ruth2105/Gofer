@@ -12,6 +12,7 @@ from .models import (
     OpportunitySourceRecord,
     TelegramAnnouncementDraft,
 )
+from .services.opportunity_collector import collect_opportunity_source
 from .services.scholarship_collector import collect_scholarship_source
 
 
@@ -130,7 +131,7 @@ class OpportunityAdmin(admin.ModelAdmin):
         return request.user.is_admin and super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_admin and super().has_delete_permission(request, obj)
+        return False
 
     @admin.display(description='Verified sources')
     def verified_source_count(self, opportunity):
@@ -248,7 +249,10 @@ class OpportunitySourceAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
-    actions = ('collect_scholarship_feed',)
+    actions = (
+        'collect_scholarship_feed',
+        'collect_opportunity_feed',
+    )
 
     date_hierarchy = 'updated_at'
 
@@ -263,17 +267,52 @@ class OpportunitySourceAdmin(admin.ModelAdmin):
             return
 
         source = queryset.get()
-        if not source.is_active or (
-            source.collection_config or {}
-        ).get('target') != 'scholarship':
+        if (source.collection_config or {}).get('target') != 'scholarship':
             self.message_user(
                 request,
-                'The selected source must be active and configured for scholarships.',
+                'The selected source must be configured for scholarships.',
                 level=messages.ERROR,
             )
             return
 
-        run = collect_scholarship_source(source)
+        run = collect_scholarship_source(source, allow_inactive=True)
+        level = (
+            messages.ERROR
+            if run.status == 'FAILED'
+            else messages.WARNING
+            if run.status == 'PARTIAL'
+            else messages.SUCCESS
+        )
+        self.message_user(
+            request,
+            f'Collection {run.status.lower()}: {run.records_seen} seen, '
+            f'{run.records_created} staged, {run.records_updated} updated, '
+            f'{run.records_flagged_duplicate} possible duplicates, '
+            f'{run.records_rejected} rejected. Feed records remain unpublished '
+            'until reviewed.',
+            level=level,
+        )
+
+    @admin.action(description='Collect one selected official opportunity feed')
+    def collect_opportunity_feed(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(
+                request,
+                'Select exactly one source for manual collection.',
+                level=messages.ERROR,
+            )
+            return
+
+        source = queryset.get()
+        if (source.collection_config or {}).get('target') != 'opportunity':
+            self.message_user(
+                request,
+                'The selected source must be configured for opportunities.',
+                level=messages.ERROR,
+            )
+            return
+
+        run = collect_opportunity_source(source, allow_inactive=True)
         level = (
             messages.ERROR
             if run.status == 'FAILED'
@@ -343,6 +382,7 @@ class CollectionRunAdmin(admin.ModelAdmin):
 class OpportunitySourceRecordAdmin(admin.ModelAdmin):
     review_editable_fields = {
         'scholarship',
+        'opportunity',
         'official_application_url',
         'normalized_deadline',
         'source_status',
@@ -556,10 +596,30 @@ class TelegramAnnouncementDraftAdmin(admin.ModelAdmin):
         'message_date',
         'announcement_url',
         'message_text',
+        'message_metadata',
+        'extracted_data',
+        'missing_information',
+        'verification_status',
+        'verification_evidence',
+        'official_source_url',
+        'official_application_url',
+        'duplicate_opportunity',
+        'duplicate_scholarship',
+        'opportunity',
+        'scholarship',
+        'processing_status',
+        'processing_started_at',
+        'processed_at',
+        'last_processing_error',
+        'reviewed_by',
+        'reviewed_at',
+        'approved_by',
+        'approved_at',
+        'status',
         'created_at',
         'updated_at',
     )
-    actions = ('mark_reviewed', 'dismiss_selected')
+    actions = ()
 
     def has_add_permission(self, request):
         return False
@@ -568,28 +628,4 @@ class TelegramAnnouncementDraftAdmin(admin.ModelAdmin):
         return request.user.is_admin and super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_admin and super().has_delete_permission(request, obj)
-
-    @admin.action(description='Mark selected announcements as reviewed')
-    def mark_reviewed(self, request, queryset):
-        updated = queryset.filter(status='PENDING').update(
-            status='REVIEWED',
-            updated_at=timezone.now(),
-        )
-        self.message_user(
-            request,
-            f'{updated} announcement draft(s) marked reviewed.',
-            level=messages.SUCCESS,
-        )
-
-    @admin.action(description='Dismiss selected announcements')
-    def dismiss_selected(self, request, queryset):
-        updated = queryset.exclude(status='DISMISSED').update(
-            status='DISMISSED',
-            updated_at=timezone.now(),
-        )
-        self.message_user(
-            request,
-            f'{updated} announcement draft(s) dismissed.',
-            level=messages.SUCCESS,
-        )
+        return False

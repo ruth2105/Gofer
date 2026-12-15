@@ -18,12 +18,13 @@ import {
   ArrowRight,
   Check,
   Calendar,
-  Clock
+  Search,
 } from 'lucide-react';
 import { formatDate, calculateDaysUntil } from '@/lib/utils';
 import { getScholarships } from '@/lib/api/scholarships';
 import { getDestinations } from '@/lib/api/catalogues';
-import { DestinationApiRecord } from '@/lib/api/client';
+import { api, DestinationApiRecord, OpportunityApiRecord } from '@/lib/api/client';
+import { getApiErrorMessage } from '@/lib/api/errors';
 import { Scholarship } from '@/types';
 
 const subscribeToNothing = () => () => {};
@@ -37,6 +38,9 @@ export default function HomePage() {
   const [destinations, setDestinations] = useState<DestinationApiRecord[]>([]);
   const [destinationsLoading, setDestinationsLoading] = useState(true);
   const [destinationsError, setDestinationsError] = useState(false);
+  const [recentOpportunities, setRecentOpportunities] = useState<OpportunityApiRecord[]>([]);
+  const [opportunitiesLoading, setOpportunitiesLoading] = useState(true);
+  const [opportunitiesError, setOpportunitiesError] = useState('');
   const mounted = useSyncExternalStore(
     subscribeToNothing,
     getClientSnapshot,
@@ -79,6 +83,28 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    api.opportunities.list({ page: 1, ordering: '-created_at' })
+    .then((response) => {
+      if (active) setRecentOpportunities(response.results.slice(0, 3));
+    })
+    .catch((error: unknown) => {
+      if (active) {
+        setOpportunitiesError(
+          getApiErrorMessage(error, 'Recent opportunities could not be loaded.')
+        );
+      }
+    })
+    .finally(() => {
+      if (active) setOpportunitiesLoading(false);
+    });
+
+    return () => {
+    active = false;
+    };
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-white">
       <Navigation />
@@ -97,6 +123,30 @@ export default function HomePage() {
             <p className="mb-8 max-w-xl text-lg leading-relaxed text-gray-700 md:text-xl">
               Prepare for your English exams, discover international opportunities, and get expert guidance for your study-abroad journey.
             </p>
+            <form
+              action="/opportunities"
+              method="get"
+              className="mb-6 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-2 shadow-sm sm:flex-row"
+              role="search"
+              aria-label="Search opportunities"
+            >
+              <label htmlFor="homepage-opportunity-search" className="sr-only">
+                Search by opportunity, organization, or country
+              </label>
+              <div className="flex min-w-0 flex-1 items-center gap-3 px-3">
+                <Search size={20} className="shrink-0 text-gray-400" aria-hidden="true" />
+                <input
+                  id="homepage-opportunity-search"
+                  name="search"
+                  type="search"
+                  placeholder="Opportunity, organization, or country"
+                  className="min-h-12 w-full border-0 bg-transparent text-gray-900 outline-none placeholder:text-gray-500 focus:ring-0"
+                />
+              </div>
+              <Button type="submit" className="w-full sm:w-auto" rightIcon={<ArrowRight size={17} />}>
+                Search
+              </Button>
+            </form>
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link href="/opportunities">
                 <Button size="lg" className="w-full sm:w-auto" leftIcon={<Award size={20} />}>
@@ -209,7 +259,91 @@ export default function HomePage() {
         </div>
       </section>
 
+      {!opportunitiesLoading && (opportunitiesError || recentOpportunities.length > 0) && (
+      <section className="bg-white py-14 sm:py-16" aria-labelledby="recent-opportunities-heading">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary-700">
+                Live catalogue
+              </p>
+              <h2 id="recent-opportunities-heading" className="mt-2 text-3xl font-bold tracking-tight text-primary-900">
+                Recent opportunities
+              </h2>
+              <p className="mt-2 max-w-2xl text-gray-600">
+                Published listings from the current catalogue. Confirm requirements and dates with each official provider.
+              </p>
+            </div>
+            <Link
+              href="/opportunities"
+              className="inline-flex items-center gap-2 font-semibold text-primary-700 hover:text-primary-900"
+            >
+              Browse all <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
+
+          {opportunitiesError ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900" role="alert">
+              {opportunitiesError}
+              <Link href="/opportunities" className="ml-1 font-semibold underline">
+                Browse the catalogue
+              </Link>
+            </div>
+          ) : recentOpportunities.length > 0 ? (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {recentOpportunities.map((opportunity) => {
+                const source = opportunity.verified_sources[0];
+                return (
+                  <Card key={opportunity.id} as="article" className="flex h-full flex-col">
+                    <CardHeader>
+                      <div className="mb-3 flex flex-wrap gap-2">
+                        <Badge variant="info">
+                          {opportunity.category.replaceAll('_', ' ').toLocaleLowerCase()}
+                        </Badge>
+                        {opportunity.listing_type === 'CATALOGUE_REFERENCE' && (
+                          <Badge variant="warning">Programme reference</Badge>
+                        )}
+                      </div>
+                      <CardTitle className="text-lg">{opportunity.title}</CardTitle>
+                      <CardDescription className="mt-1">{opportunity.organization}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-1 flex-col">
+                      <p className="line-clamp-3 text-sm leading-6 text-gray-700">
+                        {opportunity.short_description || opportunity.description}
+                      </p>
+                      <div className="mt-4 space-y-2 text-sm text-gray-600">
+                        {opportunity.country && <p>{opportunity.country}</p>}
+                        <p>
+                          Deadline:{' '}
+                          {opportunity.application_deadline
+                            ? formatDate(opportunity.application_deadline)
+                            : 'Not listed by source'}
+                        </p>
+                        {source && (
+                          <p className="text-xs text-gray-500">
+                            Source: {source.organization || 'Official provider'} · checked{' '}
+                            {formatDate(source.verified_at.slice(0, 10))}
+                          </p>
+                        )}
+                      </div>
+                      <Link
+                        href={`/opportunities/${encodeURIComponent(opportunity.slug)}`}
+                        className="mt-auto inline-flex items-center gap-2 pt-5 font-semibold text-primary-700 hover:text-primary-900"
+                      >
+                        View details <ArrowRight size={16} aria-hidden="true" />
+                      </Link>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      </section>
+      )}
+
       {/* Featured Scholarships - Real Data Focus */}
+      {(scholarshipsLoading || scholarshipsError || featuredScholarships.length > 0) && (
       <section className="py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between mb-8">
@@ -311,6 +445,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Exam Preparation - Practical & Specific */}
       <section className="bg-brand-light py-16">
@@ -404,6 +539,7 @@ export default function HomePage() {
       </section>
 
       {/* Study Destinations - Authentic Information */}
+      {(destinationsLoading || destinationsError || destinations.length > 0) && (
       <section className="py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <SectionHeading
@@ -482,6 +618,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* How It Works - Clear Student Journey */}
       <section className="border-y border-gray-200 bg-brand-light py-16">
@@ -533,7 +670,7 @@ export default function HomePage() {
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-2">Apply & Get Guidance</h3>
                   <p className="text-gray-600 leading-relaxed">
-                    Submit applications before deadlines. Connect with consultants for support with documents, essays, or visa processes.
+                    Submit applications through the official provider. Review Gofer Exam&apos;s published services to see what support is currently available.
                   </p>
                 </div>
               </div>
@@ -565,26 +702,8 @@ export default function HomePage() {
                 Need Personalized Guidance?
               </h2>
               <p className="text-lg text-gray-600 mb-6 leading-relaxed">
-                Consultation options may cover university applications, scholarship materials, document preparation, and visa guidance.
+                Browse current service listings to review their scope, price, and availability. Contact Gofer Exam to confirm any details before purchasing.
               </p>
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-start">
-                  <Check size={20} className="mr-3 mt-0.5 flex-shrink-0 text-brand-gold" />
-                  <span className="text-gray-700">One-on-one consultation sessions</span>
-                </li>
-                <li className="flex items-start">
-                  <Check size={20} className="mr-3 mt-0.5 flex-shrink-0 text-brand-gold" />
-                  <span className="text-gray-700">Application review and feedback</span>
-                </li>
-                <li className="flex items-start">
-                  <Check size={20} className="mr-3 mt-0.5 flex-shrink-0 text-brand-gold" />
-                  <span className="text-gray-700">Visa process guidance</span>
-                </li>
-                <li className="flex items-start">
-                  <Check size={20} className="mr-3 mt-0.5 flex-shrink-0 text-brand-gold" />
-                  <span className="text-gray-700">Document preparation support</span>
-                </li>
-              </ul>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link href="/services">
                   <Button variant="primary" size="lg" className="w-full sm:w-auto">
@@ -599,31 +718,11 @@ export default function HomePage() {
               </div>
             </div>
             
-            <div className="rounded-lg border border-gray-200 bg-brand-light p-8">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">What to Expect</h3>
-              <div className="space-y-4">
-                <div className="flex gap-4">
-                  <Clock className="text-primary-700 flex-shrink-0" size={24} />
-                  <div>
-                    <p className="font-semibold text-gray-900 mb-1">Flexible Scheduling</p>
-                    <p className="text-sm text-gray-600">Book sessions at times that work for your timezone</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <Users className="text-primary-700 flex-shrink-0" size={24} />
-                  <div>
-                    <p className="font-semibold text-gray-900 mb-1">Experienced Consultants</p>
-                    <p className="text-sm text-gray-600">Discuss your questions about international admissions</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <Award className="text-primary-700 flex-shrink-0" size={24} />
-                  <div>
-                    <p className="font-semibold text-gray-900 mb-1">Clear Guidance</p>
-                    <p className="text-sm text-gray-600">Get actionable advice for your specific situation</p>
-                  </div>
-                </div>
-              </div>
+            <div className="rounded-2xl border border-gray-200 bg-brand-light p-8">
+              <h3 className="text-xl font-bold text-gray-900 mb-3">Transparent support</h3>
+              <p className="leading-relaxed text-gray-700">
+                Service details are shown only when published in the catalogue. Gofer Exam does not guarantee admission, scholarships, or visa outcomes.
+              </p>
             </div>
           </div>
         </div>
@@ -655,7 +754,7 @@ export default function HomePage() {
                 <ArrowRight className="group-open:rotate-90 transition-transform text-primary-600" size={20} aria-hidden="true" />
               </summary>
               <p className="mt-4 text-gray-600 leading-relaxed">
-                We feature opportunities in the United States, United Kingdom, Canada, Australia, Germany, and many other countries across Europe, Asia, and beyond.
+                Browse the live destination and opportunity catalogues to see which countries currently have published information.
               </p>
             </details>
             

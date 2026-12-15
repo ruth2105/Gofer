@@ -97,6 +97,7 @@ class ScholarshipFeedCollectorTests(TestCase):
         collect.assert_called_once_with(
             due_source,
             trigger_type='SCHEDULED',
+            allow_inactive=False,
         )
 
     @patch(

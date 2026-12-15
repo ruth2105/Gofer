@@ -25,8 +25,12 @@ services:
       - key: GOFER_FRONTEND_URL
         value: https://gofergxam.vercel.app
       - key: TELEGRAM_CHANNEL_USERNAME
-        value: @goferscholars
+        value: "@goferscholars"
+      - key: TELEGRAM_CHANNEL_ID
+        sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: TELEGRAM_SEARCH_API_KEY
         sync: false
       # ⚠️ PRODUCTION DEPLOYMENT CHECKLIST - UPDATE THESE VALUES BEFORE DEPLOYING ⚠️
       
@@ -79,6 +83,28 @@ services:
       #   value: production
       # - key: SENTRY_TRACES_SAMPLE_RATE
       #   value: 0.1
+
+  - type: cron
+    name: gofer-telegram-verification
+    runtime: python
+    schedule: "*/15 * * * *"
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements/production.txt
+    startCommand: python manage.py process_telegram_submissions --limit 20
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        value: gofere-api-ruth2105.onrender.com
+      - key: TELEGRAM_SEARCH_API_KEY
+        sync: false
 
   - type: cron
     name: gofer-opportunity-collector

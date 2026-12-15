@@ -11,7 +11,9 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
+from apps.common.models import Country
 from apps.scholarships.models import Scholarship
+from apps.students.models import StudentProfile
 
 from .admin import OpportunitySourceRecordAdmin
 from .models import (
@@ -956,6 +958,7 @@ class OpportunityApiTests(TestCase):
                 application_url='https://example.org/apply/',
             )
 
+
     def test_public_api_hides_opportunity_with_unverified_source_record(self):
         source_backed = Opportunity.objects.create(
             title='Source-backed internship',
@@ -1125,6 +1128,105 @@ class OpportunityApiTests(TestCase):
         ).exists())
 
 
+class OpportunityForYouApiTests(TestCase):
+    def setUp(self):
+        self.student = User.objects.create_user(
+            email='for-you-student@example.com',
+            password='SecurePassword123!',
+            role='STUDENT',
+        )
+        ethiopia, _ = Country.objects.get_or_create(
+            code='ET',
+            defaults={'name': 'Ethiopia'},
+        )
+        self.profile, _ = StudentProfile.objects.get_or_create(
+            user=self.student,
+            defaults={
+                'nationality_country': ethiopia,
+                'current_education_level': 'UNDERGRADUATE',
+                'target_degree_level': 'Undergraduate',
+            },
+        )
+        self.profile.nationality_country = ethiopia
+        self.profile.current_education_level = 'UNDERGRADUATE'
+        self.profile.target_degree_level = 'Undergraduate'
+        self.profile.save()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.student)
+
+    def create_published_opportunity(self, **overrides):
+        data = {
+            'title': 'Student Research Fellowship',
+            'description': 'A current fellowship listing.',
+            'organization': 'Example Research Institute',
+            'category': 'FELLOWSHIP',
+            'level': 'UNDERGRADUATE',
+            'eligibility_scope': 'ETHIOPIA_AND_OTHERS',
+            'eligible_nationalities': ['ET'],
+            'application_url': 'https://example.org/fellowship/apply/',
+            **overrides,
+        }
+        opportunity = Opportunity.objects.create(**data)
+        create_verified_opportunity_source(opportunity)
+        opportunity.is_published = True
+        opportunity.save()
+        return opportunity
+
+    def test_for_you_returns_deterministic_matches_for_verified_public_listings(self):
+        opportunity = self.create_published_opportunity()
+
+        response = self.client.get('/api/v1/opportunities/for-you/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 1)
+        result = response.data['results'][0]
+        self.assertEqual(result['opportunity']['id'], str(opportunity.id))
+        self.assertEqual(result['match']['status'], 'ELIGIBLE')
+        self.assertEqual(result['match']['match_percentage'], 100)
+
+    def test_for_you_does_not_guess_unspecified_eligibility(self):
+        self.create_published_opportunity(
+            title='Eligibility not confirmed',
+            organization='Another Institute',
+            application_url='https://another.example.org/apply/',
+            eligibility_scope='UNSPECIFIED',
+            eligible_nationalities=[],
+        )
+
+        response = self.client.get('/api/v1/opportunities/for-you/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        match = response.data['results'][0]['match']
+        self.assertEqual(match['status'], 'NEEDS_VERIFICATION')
+        self.assertIn('nationality_eligibility', match['needs_verification'])
+
+    def test_for_you_reports_explicit_nationality_exclusion(self):
+        self.create_published_opportunity(
+            eligibility_scope='ETHIOPIA_AND_OTHERS',
+            eligible_nationalities=['KE'],
+            excluded_nationalities=['ET'],
+        )
+
+        response = self.client.get('/api/v1/opportunities/for-you/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        match = response.data['results'][0]['match']
+        self.assertEqual(match['status'], 'NOT_ELIGIBLE')
+        self.assertIn('explicitly excluded', match['reasons'][0])
+
+    def test_for_you_is_student_only(self):
+        consultant = User.objects.create_user(
+            email='for-you-consultant@example.com',
+            password='SecurePassword123!',
+            role='CONSULTANT',
+        )
+        self.client.force_authenticate(user=consultant)
+
+        response = self.client.get('/api/v1/opportunities/for-you/')
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
 class OpportunitySourceRecordAdminTests(TestCase):
     def setUp(self):
         self.admin_user = User.objects.create_user(
@@ -1225,16 +1327,17 @@ class OpportunitySourceRecordAdminTests(TestCase):
 @override_settings(
     TELEGRAM_WEBHOOK_SECRET='test-webhook-secret',
     TELEGRAM_CHANNEL_USERNAME='@goferscholars',
+    TELEGRAM_CHANNEL_ID=-1001234567890,
 )
 class TelegramWebhookTests(TestCase):
     url = '/api/v1/integrations/telegram/webhook/'
 
-    def post_update(self, update):
+    def post_update(self, update, secret='test-webhook-secret'):
         return self.client.post(
             self.url,
             data=json.dumps(update),
             content_type='application/json',
-            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=secret,
         )
 
     def channel_update(self, *, update_id=7001, message_id=44, text='New award'):
@@ -1271,6 +1374,14 @@ class TelegramWebhookTests(TestCase):
             'https://t.me/goferscholars/44',
         )
 
+    def test_same_message_is_deduplicated_across_different_update_ids(self):
+        self.post_update(self.channel_update())
+        response = self.post_update(self.channel_update(update_id=7002))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['created'])
+        self.assertEqual(TelegramAnnouncementDraft.objects.count(), 1)
+
     def test_pending_draft_tracks_an_edited_channel_post(self):
         self.post_update(self.channel_update())
         edited = self.channel_update(
@@ -1286,6 +1397,45 @@ class TelegramWebhookTests(TestCase):
         self.assertEqual(draft.telegram_update_id, 7002)
         self.assertEqual(draft.message_text, 'Updated award details')
 
+    def test_attachment_only_forwarded_posts_store_safe_metadata(self):
+        payload = self.channel_update()
+        post = payload['channel_post']
+        post.pop('text')
+        post['photo'] = [{'file_id': 'private-file-id', 'file_unique_id': 'unique-id'}]
+        post['forward_origin'] = {
+            'type': 'channel',
+            'date': 1_700_000_000,
+            'chat': {'username': 'originalsource'},
+            'message_id': 12,
+        }
+
+        response = self.post_update(payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['accepted'])
+        draft = TelegramAnnouncementDraft.objects.get()
+        self.assertEqual(
+            draft.message_metadata['attachments'],
+            [{'type': 'photo', 'file_name': ''}],
+        )
+        self.assertNotIn('private-file-id', json.dumps(draft.message_metadata))
+        self.assertEqual(
+            draft.message_metadata['forwarded_from']['channel_username'],
+            'originalsource',
+        )
+        self.assertIn('title', draft.missing_information)
+
+    def test_edited_channel_post_update_type_is_accepted(self):
+        payload = self.channel_update()
+        message = payload.pop('channel_post')
+        payload['edited_channel_post'] = message
+
+        response = self.post_update(payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['accepted'])
+        self.assertEqual(TelegramAnnouncementDraft.objects.count(), 1)
+
     def test_posts_from_other_channels_are_ignored(self):
         payload = self.channel_update()
         payload['channel_post']['chat']['username'] = 'another_channel'
@@ -1294,6 +1444,36 @@ class TelegramWebhookTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()['accepted'])
+        self.assertFalse(TelegramAnnouncementDraft.objects.exists())
+
+    def test_matching_username_with_wrong_channel_id_is_ignored(self):
+        payload = self.channel_update()
+        payload['channel_post']['chat']['id'] = -1009999999999
+
+        response = self.post_update(payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['accepted'])
+        self.assertFalse(TelegramAnnouncementDraft.objects.exists())
+
+    def test_invalid_webhook_secret_is_rejected(self):
+        response = self.post_update(self.channel_update(), secret='wrong-secret')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(TelegramAnnouncementDraft.objects.exists())
+
+    @override_settings(TELEGRAM_CHANNEL_ID='')
+    def test_webhook_is_disabled_without_a_configured_channel_id(self):
+        response = self.post_update(self.channel_update())
+
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(TelegramAnnouncementDraft.objects.exists())
+
+    @override_settings(TELEGRAM_CHANNEL_ID=9223372036854775808)
+    def test_webhook_is_disabled_for_out_of_range_channel_id(self):
+        response = self.post_update(self.channel_update())
+
+        self.assertEqual(response.status_code, 503)
         self.assertFalse(TelegramAnnouncementDraft.objects.exists())
 
     @override_settings(TELEGRAM_WEBHOOK_SECRET='')

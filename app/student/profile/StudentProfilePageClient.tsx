@@ -31,6 +31,7 @@ import {
   WorkExperienceApiRecord,
 } from '@/lib/api/client';
 import { getApiErrorMessage } from '@/lib/api/errors';
+import { AccountVerificationPanel } from './AccountVerificationPanel';
 
 const EDUCATION_LEVELS: StudentProfileApiRecord['current_education_level'][] = [
   'HIGH_SCHOOL',
@@ -572,15 +573,38 @@ export default function StudentProfilePage() {
             <p className="mt-2 text-gray-600">Keep your information current for scholarship matching and application support.</p>
           </div>
           {completion && (
-            <div className="min-w-48 rounded-lg bg-white p-4 shadow-sm" aria-live="polite">
-              <p className="text-sm font-medium text-gray-700">Profile completion</p>
-              <p className="mt-1 text-xl font-bold text-primary-800">{Math.round(completion.percentage)}%</p>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
+            <div className="min-w-56 rounded-xl border border-gray-200 bg-white p-4 shadow-sm" aria-live="polite">
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-sm font-medium text-gray-700">Profile completion</p>
+                <p className="text-xl font-bold text-primary-800">{Math.round(completion.percentage)}%</p>
+              </div>
+              <div
+                className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200"
+                role="progressbar"
+                aria-label="Profile completion"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(completion.percentage)}
+              >
                 <div className="h-full rounded-full bg-brand-gold" style={{ width: `${completion.percentage}%` }} />
               </div>
+              <p className="mt-2 text-xs text-gray-600">
+                {completion.is_completed
+                  ? 'Profile ready for personalized matching'
+                  : `Add ${completion.missing_fields.length} more profile details`}
+              </p>
+              {completion.missing_fields.length > 0 && (
+                <p className="mt-1 text-xs text-gray-500">
+                  Missing: {completion.missing_fields.map(labelFor).join(', ')}
+                </p>
+              )}
             </div>
           )}
         </header>
+
+        <div className="mb-6">
+          <AccountVerificationPanel />
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <Card>

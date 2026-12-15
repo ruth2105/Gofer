@@ -249,11 +249,19 @@ not synchronize external calendars, send reminders, or process consultation paym
 
 ### Telegram announcement intake
 
-- `POST /api/v1/integrations/telegram/webhook/` accepts channel posts from the configured channel and stores them as pending drafts in Django Admin under **Telegram announcement drafts**.
-- Set `TELEGRAM_CHANNEL_USERNAME` (defaults to `@goferscholars`) and a private `TELEGRAM_WEBHOOK_SECRET` in the backend deployment environment. Leave the secret unset until the webhook is configured; the endpoint returns `503` while it is unset.
-- Add the bot as an administrator of the channel so Telegram can deliver channel-post updates. Configure Telegram's webhook URL and matching `secret_token` using the bot token in a secure environment; never put the bot token or webhook secret in source control or chat.
-- The webhook is idempotent by channel/message ID, accepts bounded text/captions, and does not create or publish an opportunity automatically. Admins must verify the official provider page and create a scholarship or opportunity through the existing admin workflow.
-- Channel announcements are leads, not proof of eligibility, funding, or open deadlines. Production intake requires the backend and database to be available.
+- `POST /api/v1/integrations/telegram/webhook/` accepts `channel_post` and `edited_channel_post` updates from the configured public channel. It verifies Telegram's `X-Telegram-Bot-Api-Secret-Token` header, deduplicates updates and messages, stores bounded text/captions, and records attachment types without downloading files or retaining Telegram file IDs.
+- Configure `TELEGRAM_CHANNEL_USERNAME=@goferscholars`, the channel's numeric `TELEGRAM_CHANNEL_ID`, and a private `TELEGRAM_WEBHOOK_SECRET`; the webhook returns `503` until the channel ID and secret are configured and ignores posts whose username or numeric ID does not match.
+- Keep `TELEGRAM_BOT_TOKEN` and all other credentials only in an untracked local environment or secret store. The webhook handler does not use the bot token to authenticate incoming posts. The read-only readiness command uses it for Telegram's `getMe`, `getChat`, `getChatMember`, and `getWebhookInfo` methods and never prints credentials, the configured webhook URL, or API error details.
+- The bot must be added as an administrator of `@goferscholars` so Telegram can deliver channel posts; it does not need permission to publish. Register the webhook with `TELEGRAM_WEBHOOK_URL`, the same secret as `TELEGRAM_WEBHOOK_SECRET`, and `allowed_updates` containing `channel_post` and `edited_channel_post`. Telegram does not return the registered secret from `getWebhookInfo`, so confirm that value in the private setup process.
+- Django's `config.settings.test` and `config.settings.integration` both load the ignored `backend/.env` through python-decouple. Tests intentionally use mocked services; for Telegram readiness use `config.settings.integration`, which refuses `DATABASE_URL` and uses only in-memory SQLite. From `backend`, run `python manage.py telegram_integration_readiness --settings=config.settings.integration`. The command refuses other settings or non-ephemeral databases, checks only whether local variables are configured (never their values), and makes read-only Telegram API calls only when a bot token is present. It never registers or changes a webhook.
+- Put non-empty `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_WEBHOOK_URL`, and `TELEGRAM_SEARCH_API_KEY` values in your untracked `backend/.env`; keep `TELEGRAM_CHANNEL_USERNAME=@goferscholars`. Use the channel's negative numeric Telegram chat ID and the exact HTTPS webhook endpoint URL. The readiness check cannot confirm the registered webhook secret; set the same secret during private webhook registration.
+- New and edited posts are deterministically extracted into `TelegramAnnouncementDraft`. A scheduled `process_telegram_submissions` command searches Brave Web Search and saves bounded result links/snippets and field comparisons. Set `TELEGRAM_SEARCH_API_KEY` in the backend web service and the `gofer-telegram-verification` Render cron environment. The cron is configured for every 15 minutes; local processing can be run with `python manage.py process_telegram_submissions --limit 20`.
+- Search snippets are discovery evidence only; Gofer does not fetch arbitrary result pages or claim that a search result proves a listing is official. An administrator must open and compare the official provider page. Before verification, register and activate that provider domain in **Admin Dashboard → Sources & collection**. The Telegram dashboard records the admin verifier, source link, and processing/moderation history.
+- Verification, approval, and publication are separate steps. Scholarships are created in the existing Scholarship catalogue; jobs, internships, fellowships, grants, training, competitions, exchanges, conferences, volunteering, and other opportunities use the existing Opportunity catalogue. The existing verified-source rules still gate publication; Telegram does not automatically publish anything.
+- The existing daily `maintain_opportunities` job also marks Telegram submissions with past extracted deadlines as `EXPIRED`, records the expiry event, and expires/unpublishes their linked catalogue records.
+- Telegram media file contents, Telegram bot confirmation messages, and public-channel reposting are not currently implemented. Channel posts and forward metadata are retained for admin review; forwarded posts and third-party links are not official verification.
+- Automated tests can mock Telegram webhook updates and Brave responses. Do not send public Telegram messages in tests. Migration `0009_telegramsubmissionevent_and_more` adds draft extraction/verification/review fields and a submission-event history table; it must be reviewed and applied through the normal approved deployment process, not manually against production.
+- Local smoke test: configure a local-only `TELEGRAM_WEBHOOK_SECRET` and matching negative numeric `TELEGRAM_CHANNEL_ID` in an untracked backend environment file, apply migrations only to a disposable local/test database, run Django and the frontend, then POST a sample Telegram update to `http://127.0.0.1:8000/api/v1/integrations/telegram/webhook/` with the `X-Telegram-Bot-Api-Secret-Token` header and matching `chat.id`. Run `python manage.py process_telegram_submissions --limit 20`, sign in as a local admin, and open **Telegram submissions**. A real Brave search additionally requires a privately configured `TELEGRAM_SEARCH_API_KEY`; automated tests use mocked responses and do not call Telegram or Brave.
 
 ### Universities
 - `GET /api/v1/universities/` - List universities
@@ -305,6 +313,58 @@ The response sets `access_token` and `refresh_token` as HttpOnly cookies. Token 
 are not returned in JSON. Browser clients send cookies with credentials, and unsafe
 requests must include the CSRF token returned by `GET /api/v1/auth/csrf/` in the
 `X-CSRFToken` header.
+
+### Email and phone verification
+
+- `GET /api/v1/auth/me/` reports `is_verified` for email and `phone_verified` for the current phone number. Changing the phone number clears its verified status; phone verification does not change existing sign-in rules.
+- Email verification uses a random, one-use link token stored as a SHA-256 digest and expires after 60 minutes. Resend requests are rate-limited and use a generic response that does not confirm whether an account exists or whether a provider delivered the message. Password reset uses Django's one-hour, one-use reset token. Both use the configured Django email backend.
+- Production Render configuration selects `config.email_backends.brevo.BrevoEmailBackend`; production settings reject console/file/dummy email backends. Set `BREVO_API_KEY` privately and verify the configured `GOFER_EMAIL_FROM` sender/domain with Brevo. A provider accepting an email is not proof it reached an inbox.
+- Phone OTP endpoints require an authenticated account and CSRF protection: `POST /api/v1/auth/phone/send-otp/` accepts `phone_number`; `POST /api/v1/auth/phone/verify-otp/` accepts a six-digit `code`. Ethiopian mobile numbers are normalized to `+251` format. OTPs expire after five minutes, are stored using Django's password hash, are single-use, and are limited to five failed attempts. Resends have a 60-second cooldown and a three-per-hour per-account limit, with additional API throttles.
+- SMS transport uses Twilio's HTTPS Messages API. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and a supported `TWILIO_FROM_NUMBER` sender value privately after provider setup. For Ethio Telecom, use a pre-registered alphanumeric Sender ID; check current carrier/sender restrictions and prices before sending. These variables are not added to the Render blueprint or live settings here. Twilio's [Ethiopia pricing page](https://www.twilio.com/en-us/sms/pricing/et) lists outbound SMS to international numbers at USD $0.3425 per segment as of November 2026.
+- Automated email/SMS tests mock providers and never send external messages. Actual inbox/SMS delivery needs authorized, reachable test destinations and provider credentials. Provider acceptance alone is not a delivered message.
+
+#### Local provider integration testing
+
+Use the ignored `backend/.env` file for private, non-production values. Required values
+are `BREVO_API_KEY`, `GOFER_EMAIL_FROM` (a sender verified with Brevo),
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. The integration
+settings use the real Brevo backend, read Twilio configuration from the environment,
+and hardcode one in-memory SQLite database; they refuse a configured `DATABASE_URL`.
+Ordinary test settings continue to use locmem email.
+
+From `backend` in PowerShell, check readiness without sending:
+
+```powershell
+$env:DJANGO_SETTINGS_MODULE = "config.settings.integration"
+python manage.py provider_integration_readiness
+```
+
+The command reports presence/format statuses only; it does not display configured
+addresses or credential values, contact either provider, or apply migrations. A
+syntactically valid sender is not proof that Brevo has verified it, and an E.164
+Twilio sender must still be enabled for the account and accepted for the destination.
+
+Only after reviewing readiness, confirming the sender registration in Twilio Console,
+and authorizing a live test, start the isolated server:
+
+```powershell
+$env:DJANGO_SETTINGS_MODULE = "config.settings.integration"
+python manage.py run_provider_integration_server --confirm-ethiopia-sender-registration
+```
+
+This command requires all provider settings, migrates only its in-memory SQLite
+database in the same process, and binds a single-threaded, no-reload server to
+`127.0.0.1:8000`. Its database disappears when the process exits. It never sends
+email or SMS on startup. Twilio's [Ethiopia guidance](https://www.twilio.com/en-us/guidelines/et/sms)
+states that Ethio Telecom requires a pre-registered alphanumeric Sender ID and that
+unregistered IDs are blocked there starting October 8, 2026; registration may take
+14 days. International long codes are not supported on Ethio Telecom, although they
+are supported on other Ethiopian networks. The integration therefore accepts an
+E.164 sender for other routes but readiness requires an alphanumeric sender format
+for Ethiopia. The readiness command cannot verify actual registration; the server
+requires an explicit confirmation flag after checking Twilio Console. Two-way SMS
+and SMS to landlines are unsupported. Sender and carrier compatibility must be
+confirmed before a test send.
 
 ### Token Lifecycle
 
@@ -400,14 +460,27 @@ ALLOWED_HOSTS=localhost,127.0.0.1
 CORS_ALLOWED_ORIGINS=http://localhost:3000
 GOFER_FRONTEND_URL=http://localhost:3000
 TELEGRAM_CHANNEL_USERNAME=@goferscholars
-# Set privately; never use a real secret in this file or source control.
+# Configure these privately; do not place real credentials in this file.
+TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
+TELEGRAM_CHANNEL_ID=
+TELEGRAM_WEBHOOK_URL=
+# Optional until official-source search is enabled; configure privately.
+TELEGRAM_SEARCH_API_KEY=
 EMAIL_VERIFICATION_TOKEN_TTL_MINUTES=60
 EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=60
+PHONE_OTP_TTL_MINUTES=5
+PHONE_OTP_RESEND_COOLDOWN_SECONDS=60
+PHONE_OTP_MAX_SENDS_PER_HOUR=3
+PHONE_OTP_MAX_ATTEMPTS=5
 
-# Configure before production; use an address on a domain verified with your provider.
-EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+# Brevo: set its API key privately and use a sender on a verified domain.
+EMAIL_BACKEND=config.email_backends.brevo.BrevoEmailBackend
+BREVO_API_KEY=
 GOFER_EMAIL_FROM=no-reply@YOUR_VERIFIED_DOMAIN
+
+# Alternatively, configure a real TLS/SSL SMTP backend.
+# EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
 EMAIL_HOST=smtp.your-provider.example
 EMAIL_PORT=587
 EMAIL_USE_TLS=True
@@ -415,15 +488,22 @@ EMAIL_USE_SSL=False
 EMAIL_HOST_USER=your-provider-username
 EMAIL_HOST_PASSWORD=your-provider-password
 EMAIL_TIMEOUT=10
+
+# Optional Twilio SMS configuration; add values privately after setting up the account.
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_FROM_NUMBER=
+SMS_TIMEOUT=10
 ```
 
 Development uses Django's console email backend by default; verification messages
 are printed to the backend console and are not delivered to an inbox. Production
-requires an explicitly configured email backend, SMTP host, and sender address.
-An SMTP/provider acceptance is not proof of inbox delivery; confirm the provider
-and verified sender domain before inviting real users. Registration returns an
-error if the configured backend rejects the verification message. A created but
-unverified account can request a fresh message from the sign-in page.
+requires an explicitly configured real delivery backend and sender; SMTP must use
+TLS/SSL, and the Render Brevo configuration requires its API key. A provider
+acceptance is not proof of inbox delivery; confirm provider logs and the mailbox
+before inviting real users. Registration returns an error if the configured
+backend rejects the verification message. A created but unverified account can
+request a fresh message from the sign-in page.
 The verification and resend endpoints are rate-limited with Django REST Framework
 scoped throttles. Configure a shared Django cache for consistent limits across
 multiple production workers.

@@ -50,8 +50,10 @@ export const Footer: React.FC = () => {
             <h3 className="mb-4 text-lg font-semibold">Quick Links</h3>
             <ul className="space-y-2">
               {[
+                ['/opportunities', 'Discover Opportunities'],
                 ['/scholarships', 'Scholarships'],
                 ['/study-abroad', 'Study Abroad'],
+                ['/universities', 'Universities'],
                 ['/exam-prep', 'Exam Preparation'],
                 ['/services', 'Our Services'],
                 ['/about', 'About Us'],

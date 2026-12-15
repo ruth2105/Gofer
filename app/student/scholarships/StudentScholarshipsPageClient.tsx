@@ -20,10 +20,12 @@ import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
 import {
   api,
+  type PersonalizedOpportunityResult,
   type PersonalizedScholarshipResult,
   type ScholarshipMatchStatus,
   type UserApiRecord,
 } from '@/lib/api/client';
+import { getApiErrorMessage } from '@/lib/api/errors';
 
 type StatusFilter = 'ALL' | ScholarshipMatchStatus;
 
@@ -97,8 +99,15 @@ export default function PersonalizedScholarshipsPage() {
 
   const [user, setUser] = useState<UserApiRecord | null>(null);
   const [results, setResults] = useState<PersonalizedScholarshipResult[]>([]);
+  const [opportunityResults, setOpportunityResults] = useState<PersonalizedOpportunityResult[]>([]);
+  const [savedOpportunityIds, setSavedOpportunityIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [opportunityError, setOpportunityError] = useState('');
+  const [savedError, setSavedError] = useState('');
+  const [savingOpportunityId, setSavingOpportunityId] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('ALL');
   const [retryCount, setRetryCount] = useState(0);
 
@@ -108,6 +117,8 @@ export default function PersonalizedScholarshipsPage() {
     async function loadPage() {
       setLoading(true);
       setError('');
+      setOpportunityError('');
+      setSavedError('');
 
       try {
         const currentUser = await api.auth.getCurrentUser();
@@ -125,11 +136,26 @@ export default function PersonalizedScholarshipsPage() {
 
         setUser(currentUser);
 
-        const response = await api.scholarships.eligibleForMe();
-
+        const [scholarshipResponse, opportunityResponse, savedResponse] = await Promise.all([
+          api.scholarships.eligibleForMe().catch((err: unknown) => {
+            if (active) setError(getApiErrorMessage(err, 'Personalized scholarships could not be loaded.'));
+            return null;
+          }),
+          api.opportunities.forYou().catch((err: unknown) => {
+            if (active) setOpportunityError(getApiErrorMessage(err, 'Matched opportunities could not be loaded.'));
+            return null;
+          }),
+          api.applications.savedOpportunities.list().catch((err: unknown) => {
+            if (active) setSavedError(getApiErrorMessage(err, 'Your saved opportunities could not be loaded.'));
+            return null;
+          }),
+        ]);
         if (!active) return;
-
-        setResults(response.results);
+        if (scholarshipResponse) setResults(scholarshipResponse.results);
+        if (opportunityResponse) setOpportunityResults(opportunityResponse.results);
+        if (savedResponse) {
+          setSavedOpportunityIds(new Set(savedResponse.results.map(({ opportunity }) => opportunity)));
+        }
       } catch (err: unknown) {
         if (!active) return;
 
@@ -138,9 +164,7 @@ export default function PersonalizedScholarshipsPage() {
           return;
         }
 
-        setError(
-          'We could not load your personalized scholarships. Please try again.'
-        );
+        setError(getApiErrorMessage(err, 'Your personalized matches could not be loaded. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }
@@ -152,6 +176,21 @@ export default function PersonalizedScholarshipsPage() {
       active = false;
     };
   }, [router, retryCount]);
+
+  const saveOpportunity = async (item: PersonalizedOpportunityResult) => {
+    setSavingOpportunityId(item.opportunity.id);
+    setSaveError('');
+    setSaveMessage('');
+    try {
+      await api.applications.savedOpportunities.create(item.opportunity.id);
+      setSavedOpportunityIds((current) => new Set(current).add(item.opportunity.id));
+      setSaveMessage(`${item.opportunity.title} was added to your saved opportunities.`);
+    } catch (err: unknown) {
+      setSaveError(getApiErrorMessage(err, 'This opportunity could not be saved.'));
+    } finally {
+      setSavingOpportunityId('');
+    }
+  };
 
   const counts = useMemo(() => ({
     ALL: results.length,
@@ -176,23 +215,23 @@ export default function PersonalizedScholarshipsPage() {
       <Navigation />
 
       <main id="main-content" tabIndex={-1} className="flex-1">
-        <section className="bg-primary-900 py-14 text-white">
+        <section className="bg-brand-navy py-14 text-white">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3 text-brand-gold">
                 <Award size={36} />
                 <span className="font-semibold uppercase tracking-wider text-sm">
-                  Personalized scholarship matching
+                  Rule-based opportunity matching
                 </span>
               </div>
 
               <h1 className="text-3xl font-bold md:text-5xl">
-                Scholarships Matched for You
+                For You
               </h1>
 
               <p className="max-w-2xl text-gray-200">
-                Explore current scholarships and understand how their
-                eligibility requirements compare with your student profile.
+                Review scholarships and verified opportunities against the structured details in your profile.
+                Unstructured eligibility requirements are marked for confirmation, not guessed.
               </p>
 
               {user && (
@@ -280,7 +319,7 @@ export default function PersonalizedScholarshipsPage() {
               <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    Your scholarship results
+                    Scholarship matches
                   </h2>
                   <p className="mt-1 text-sm text-gray-600">
                     Showing {filteredResults.length} of {results.length} scholarships
@@ -445,6 +484,129 @@ export default function PersonalizedScholarshipsPage() {
                   ))}
                 </div>
               )}
+
+              <section className="mt-14" aria-labelledby="matched-opportunities-heading">
+                <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div>
+                    <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">
+                      Jobs, internships, fellowships and more
+                    </p>
+                    <h2 id="matched-opportunities-heading" className="mt-1 text-2xl font-bold text-gray-900">
+                      Other opportunities for you
+                    </h2>
+                    <p className="mt-1 max-w-3xl text-sm text-gray-600">
+                      Matches use confirmed nationality and education-level fields. Missing or free-text requirements remain unverified.
+                    </p>
+                  </div>
+                  <Link href="/opportunities" className="font-semibold text-primary-700 underline underline-offset-4">
+                    Browse all opportunities
+                  </Link>
+                </div>
+
+                {opportunityError ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900" role="alert">
+                    {opportunityError}
+                  </div>
+                ) : opportunityResults.length ? (
+                  <>
+                    {saveError && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{saveError}</p>}
+                    {saveMessage && <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800" role="status">{saveMessage}</p>}
+                    <div className="space-y-4">
+                      {opportunityResults.map((item) => {
+                        const { opportunity, match } = item;
+                        const statusStyle = match.status === 'ELIGIBLE'
+                          ? 'bg-green-100 text-green-800'
+                          : match.status === 'NOT_ELIGIBLE'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-800';
+                        return (
+                          <article key={opportunity.id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm md:p-6">
+                            <div className="flex flex-col justify-between gap-4 md:flex-row">
+                              <div className="min-w-0 flex-1">
+                                <div className="mb-2 flex flex-wrap items-center gap-2">
+                                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle}`}>
+                                    {statusLabels[match.status]}
+                                  </span>
+                                  <span className="text-xs font-medium text-gray-600">
+                                    {match.match_percentage}% match · {match.match_confidence}% based on confirmed information
+                                  </span>
+                                </div>
+                                <h3 className="text-xl font-bold text-gray-900">{opportunity.title}</h3>
+                                <p className="mt-1 text-sm text-gray-600">
+                                  {opportunity.organization}{opportunity.country ? ` · ${opportunity.country}` : ''}
+                                </p>
+                                <p className="mt-3 text-sm text-gray-700">
+                                  {opportunity.short_description || opportunity.description}
+                                </p>
+                                <p className="mt-3 text-sm text-gray-600">
+                                  Deadline: {formatDeadline(opportunity.application_deadline)}
+                                </p>
+                                {match.reasons.length > 0 && (
+                                  <ul className="mt-3 list-inside list-disc text-sm text-gray-700">
+                                    {match.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                                  </ul>
+                                )}
+                                {match.needs_verification.length > 0 && (
+                                  <p className="mt-3 text-sm text-amber-900">
+                                    Confirm with the provider: {match.needs_verification.map(formatRequirement).join(', ')}.
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 flex-col gap-2 md:w-48">
+                                <Link
+                                  href={`/opportunities/${encodeURIComponent(opportunity.slug)}`}
+                                  className="inline-flex min-h-10 items-center justify-center rounded-md bg-brand-gold px-4 py-2 text-sm font-semibold text-brand-navy hover:bg-brand-gold-hover"
+                                >
+                                  View details
+                                </Link>
+                                {savedOpportunityIds.has(opportunity.id) ? (
+                                  <span className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-center text-sm font-medium text-green-800">
+                                    Saved to tracker
+                                  </span>
+                                ) : (
+                                  <Button
+                                    variant="outline"
+                                    disabled={Boolean(savingOpportunityId)}
+                                    isLoading={savingOpportunityId === opportunity.id}
+                                    onClick={() => saveOpportunity(item)}
+                                  >
+                                    Save opportunity
+                                  </Button>
+                                )}
+                                {opportunity.application_url && (
+                                  <a
+                                    href={opportunity.application_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-center text-sm font-medium text-primary-700 underline underline-offset-4"
+                                  >
+                                    Official application
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
+                    <h3 className="text-lg font-semibold text-gray-900">No current verified opportunities to match</h3>
+                    <p className="mt-2 text-sm text-gray-600">
+                      Browse the public catalogue while new listings are reviewed.
+                    </p>
+                    <Link href="/opportunities" className="mt-4 inline-block font-semibold text-primary-700 underline">
+                      Explore opportunities
+                    </Link>
+                  </div>
+                )}
+                {savedError && (
+                  <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+                    {savedError}
+                  </p>
+                )}
+              </section>
             </>
           )}
         </section>

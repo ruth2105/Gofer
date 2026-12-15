@@ -9,6 +9,11 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { AdminOverviewApiRecord, api, UserApiRecord } from '@/lib/api/client';
 import { getApiErrorMessage } from '@/lib/api/errors';
+import {
+  ADMIN_SECTIONS,
+  AdminManagementPanel,
+  AdminSection,
+} from './management/AdminManagementPanel';
 
 const APPLICATION_STATUSES = [
   'DRAFT',
@@ -47,6 +52,7 @@ export default function AdminDashboardPage() {
   const [forbidden, setForbidden] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [activeSection, setActiveSection] = useState<AdminSection>('overview');
 
   useEffect(() => {
     let active = true;
@@ -116,23 +122,48 @@ export default function AdminDashboardPage() {
     </div>
   ) : overview ? (
     <>
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-brand-navy p-6 text-white shadow-sm sm:p-8">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Admin Overview</h1>
-          <p className="mt-2 text-gray-600">Platform totals for {user?.full_name || user?.email}.</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand-gold">Administrator workspace</p>
+          <h1 className="mt-1 text-3xl font-bold">
+            {activeSection === 'overview'
+              ? 'Admin Overview'
+              : ADMIN_SECTIONS.find((section) => section.id === activeSection)?.label}
+          </h1>
+          <p className="mt-2 text-gray-200">Live platform totals for {user?.full_name || user?.email}.</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={() => router.push('/notifications')}>Notifications</Button>
-          <Button variant="outline" isLoading={loggingOut} onClick={handleLogout}>Sign Out</Button>
+          <Button variant="outline" className="border-white/50 text-white hover:bg-white/10" onClick={() => router.push('/notifications')}>Notifications</Button>
+          <Button variant="outline" className="border-white/50 text-white hover:bg-white/10" isLoading={loggingOut} onClick={handleLogout}>Sign Out</Button>
         </div>
       </header>
 
+      <nav className="mb-6 flex gap-2 overflow-x-auto rounded-xl border border-gray-200 bg-white p-2" aria-label="Admin dashboard sections">
+        {ADMIN_SECTIONS
+          .filter((section) => !section.superadminOnly || user?.role === 'SUPERADMIN')
+          .map((section) => (
+            <Button
+              key={section.id}
+              size="sm"
+              variant={activeSection === section.id ? 'primary' : 'outline'}
+              aria-current={activeSection === section.id ? 'page' : undefined}
+              onClick={() => setActiveSection(section.id)}
+            >
+              {section.label}
+            </Button>
+          ))}
+      </nav>
+
+      {activeSection === 'overview' ? (
+      <>
       <section aria-labelledby="accounts-heading" className="mb-8">
         <h2 id="accounts-heading" className="mb-4 text-xl font-semibold text-gray-900">Accounts</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <MetricCard label="Registered users" value={overview.users.registered ?? overview.users.students + overview.users.consultants + overview.users.administrators} description="All platform accounts" />
           <MetricCard label="Students" value={overview.users.students} description="Registered student accounts" />
           <MetricCard label="Consultants" value={overview.users.consultants} description="Consultant accounts" />
           <MetricCard label="Administrators" value={overview.users.administrators} description="Administrator accounts" />
+          <MetricCard label="Verified students" value={overview.users.verified_students ?? 0} description="Email-verified students" />
         </div>
       </section>
 
@@ -143,6 +174,32 @@ export default function AdminDashboardPage() {
           <MetricCard label="Universities" value={overview.catalogues.universities} description="University records" />
           <MetricCard label="Destinations" value={overview.catalogues.destinations} description="Destination records" />
           <MetricCard label="Services" value={overview.catalogues.active_services} description="Active service listings" />
+        </div>
+      </section>
+
+      <section aria-labelledby="opportunities-heading" className="mb-8">
+        <h2 id="opportunities-heading" className="mb-4 text-xl font-semibold text-gray-900">Opportunity collection</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <MetricCard
+            label="All opportunities"
+            value={overview.opportunities.total ?? overview.opportunities.published}
+            description="Published and review-queue listings"
+          />
+          <MetricCard
+            label="Published opportunities"
+            value={overview.opportunities.published}
+            description="Verified and currently public listings"
+          />
+          <MetricCard
+            label="Awaiting review"
+            value={overview.opportunities.pending_review}
+            description="Collected records linked to opportunities"
+          />
+          <MetricCard
+            label="Active sources"
+            value={overview.opportunities.active_sources}
+            description="Official sources enabled for collection"
+          />
         </div>
       </section>
 
@@ -180,6 +237,13 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
       </section>
+      </>
+      ) : (
+        <AdminManagementPanel
+          section={activeSection}
+          isSuperadmin={user?.role === 'SUPERADMIN'}
+        />
+      )}
     </>
   ) : null;
 

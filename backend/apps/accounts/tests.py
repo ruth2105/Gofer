@@ -18,7 +18,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
-from .email_verification import _token_digest
+from .email_verification import VerificationEmailDeliveryError, _token_digest
 from .models import EmailVerificationToken, SecurityAuditEvent, User
 from .serializers import UserRegistrationSerializer
 
@@ -635,6 +635,31 @@ class EmailVerificationWorkflowTests(APITestCase):
                 status.HTTP_429_TOO_MANY_REQUESTS,
             ],
         )
+
+    def test_resend_failure_does_not_disclose_account_existence(self):
+        User.objects.create_user(
+            email='delivery-failure@example.com',
+            password='Strong-Test-Password-123!',
+        )
+
+        with patch(
+            'apps.accounts.views.send_verification_email',
+            side_effect=VerificationEmailDeliveryError,
+        ):
+            known_address = self.client.post(
+                '/api/v1/auth/resend-verification/',
+                {'email': 'delivery-failure@example.com'},
+                format='json',
+            )
+        unknown_address = self.client.post(
+            '/api/v1/auth/resend-verification/',
+            {'email': 'unknown-address@example.com'},
+            format='json',
+        )
+
+        self.assertEqual(known_address.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(unknown_address.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(known_address.data, unknown_address.data)
 
 
 class RoleManagementApiTests(APITestCase):

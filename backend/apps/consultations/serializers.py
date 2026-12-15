@@ -253,6 +253,83 @@ class ConsultantConsultationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminConsultationSerializer(serializers.ModelSerializer):
+    student_name = serializers.CharField(source='student.get_full_name', read_only=True)
+    student_email = serializers.EmailField(source='student.email', read_only=True)
+    consultant_name = serializers.CharField(
+        source='consultant.get_full_name',
+        read_only=True,
+    )
+    consultant_email = serializers.EmailField(source='consultant.email', read_only=True)
+    service_title = serializers.CharField(source='service.title', read_only=True, default='')
+    consultant = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role='CONSULTANT'),
+        required=False,
+    )
+    service = serializers.PrimaryKeyRelatedField(
+        queryset=Service.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    def validate_consultant(self, consultant):
+        if not consultant.is_active and (
+            not self.instance or consultant.pk != self.instance.consultant_id
+        ):
+            raise serializers.ValidationError(
+                'Only active consultant accounts can be newly assigned.'
+            )
+        return consultant
+
+    class Meta:
+        model = Consultation
+        fields = (
+            'id',
+            'student',
+            'student_name',
+            'student_email',
+            'consultant',
+            'consultant_name',
+            'consultant_email',
+            'service',
+            'service_title',
+            'type',
+            'title',
+            'description',
+            'scheduled_date',
+            'scheduled_time',
+            'duration_minutes',
+            'timezone',
+            'status',
+            'is_paid',
+            'payment_amount',
+            'created_at',
+            'updated_at',
+            'completed_at',
+        )
+        read_only_fields = (
+            'id',
+            'student',
+            'student_name',
+            'student_email',
+            'consultant_name',
+            'consultant_email',
+            'service_title',
+            'type',
+            'title',
+            'description',
+            'scheduled_date',
+            'scheduled_time',
+            'duration_minutes',
+            'timezone',
+            'is_paid',
+            'payment_amount',
+            'created_at',
+            'updated_at',
+            'completed_at',
+        )
+
+
 class ConsultationConfirmationSerializer(serializers.Serializer):
     meeting_url = serializers.URLField(required=False, allow_blank=True, max_length=200)
 

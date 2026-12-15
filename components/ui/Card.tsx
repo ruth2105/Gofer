@@ -24,11 +24,11 @@ export const Card: React.FC<CardProps> = ({
     <Component
       onClick={onClick}
       className={cn(
-        'bg-white rounded-lg shadow-sm p-6 transition-colors duration-200',
+        'bg-white rounded-2xl shadow-sm p-6 transition-all duration-200',
         'border border-gray-200',
         isInteractive && [
           'cursor-pointer',
-          'hover:shadow-md hover:border-primary-200',
+          'hover:-translate-y-0.5 hover:shadow-md hover:border-primary-200',
           'focus-within:ring-4 focus-within:ring-brand-gold/20 focus-within:border-primary-300'
         ],
         className

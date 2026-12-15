@@ -178,25 +178,26 @@ export default function ConsultantDashboardPage() {
     </div>
   ) : (
     <>
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-brand-navy p-6 text-white shadow-sm sm:p-8">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Consultant Workspace</h1>
-          <p className="mt-2 text-gray-600">Applications assigned to {user?.full_name || user?.email}.</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand-gold">Consultant workspace</p>
+          <h1 className="mt-1 text-3xl font-bold">Assigned applications</h1>
+          <p className="mt-2 text-gray-200">Private work queue for {user?.full_name || user?.email}.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/notifications">
-            <Button variant="outline">Notifications</Button>
+            <Button variant="outline" className="border-white/50 text-white hover:bg-white/10">Notifications</Button>
           </Link>
           <Link href="/consultant/consultations">
-            <Button variant="outline">Manage Consultations</Button>
+            <Button variant="outline" className="border-white/50 text-white hover:bg-white/10">Manage Consultations</Button>
           </Link>
-          <Button variant="outline" isLoading={loggingOut} onClick={handleLogout}>Sign Out</Button>
+          <Button variant="outline" className="border-white/50 text-white hover:bg-white/10" isLoading={loggingOut} onClick={handleLogout}>Sign Out</Button>
         </div>
       </header>
 
       <Card className="mb-6">
         <CardHeader>
-          <CardTitle>Assigned applications</CardTitle>
+          <CardTitle>Caseload and filters</CardTitle>
           <CardDescription>
             This list includes only applications assigned to your account. Student notes and internal admin notes are not shown.
           </CardDescription>

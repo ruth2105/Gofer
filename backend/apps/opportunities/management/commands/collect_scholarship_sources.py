@@ -28,9 +28,18 @@ class Command(BaseCommand):
             action='store_true',
             help='Collect only sources whose interval has elapsed.',
         )
+        parser.add_argument(
+            '--include-inactive',
+            action='store_true',
+            help='Manually test one inactive source; requires --source-id.',
+        )
 
     def handle(self, *args, **options):
         source_id = options['source_id']
+        if options['include_inactive'] and not source_id:
+            raise CommandError('--include-inactive requires --source-id.')
+        if options['include_inactive'] and options['due_only']:
+            raise CommandError('--include-inactive cannot be used with --due-only.')
         if source_id:
             try:
                 parsed_source_id = uuid.UUID(source_id)
@@ -48,12 +57,13 @@ class Command(BaseCommand):
 
         candidates = [
             source for source in sources
-            if source.is_active
+            if (source.is_active or options['include_inactive'])
             and (source.collection_config or {}).get('target') == 'scholarship'
         ]
         if source_id and not candidates:
             raise CommandError(
-                'The requested source is inactive or is not configured for scholarships.'
+                'The requested source is inactive or is not configured for scholarships. '
+                'Use --include-inactive for a manual test collection.'
             )
 
         if options['due_only']:
@@ -72,6 +82,7 @@ class Command(BaseCommand):
             run = collect_scholarship_source(
                 source,
                 trigger_type=trigger_type,
+                allow_inactive=options['include_inactive'],
             )
             self.stdout.write(
                 f'{source.name}: {run.status}; seen={run.records_seen}; '
