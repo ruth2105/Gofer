@@ -566,6 +566,16 @@ Before migrating a database containing user data, inspect the migration and conf
 an available backup and recovery path. The included free database is temporary
 and is not suitable for production data or durable document storage.
 
+On Render's Free web plan, Shell access and one-off jobs are unavailable. For a
+first administrator, set `GOFER_INITIAL_ADMIN_EMAIL` and
+`GOFER_INITIAL_ADMIN_PASSWORD` privately on the API service before a deployment.
+The startup command runs `bootstrap_initial_admin` after migrations. It requires a
+16-character minimum password that passes Django's validators, creates an account
+only when no active superuser exists, and never promotes an existing account. It
+does not log the password. Remove both variables after the initial superuser is
+created; if either value is invalid or the email is already in use, the command
+logs a clear error and continues without creating an administrator.
+
 ## Contributing
 
 1. Create feature branch: `git checkout -b feature/your-feature`
