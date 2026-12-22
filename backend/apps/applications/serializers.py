@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.opportunities.models import Opportunity
 from apps.opportunities.querysets import public_opportunities
 from apps.opportunities.serializers import OpportunitySerializer
@@ -133,6 +134,82 @@ class ConsultantApplicationSerializer(serializers.ModelSerializer):
     def get_target_name(self, application):
         target = application.university or application.scholarship
         return target.name if target else 'Target unavailable'
+
+
+class AdminApplicationSerializer(serializers.ModelSerializer):
+    student_name = serializers.CharField(source='student.get_full_name', read_only=True)
+    student_email = serializers.EmailField(source='student.email', read_only=True)
+    consultant = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role='CONSULTANT', is_active=True),
+        allow_null=True,
+        required=False,
+    )
+    consultant_name = serializers.CharField(
+        source='consultant.get_full_name',
+        read_only=True,
+        allow_null=True,
+    )
+    consultant_email = serializers.EmailField(
+        source='consultant.email',
+        read_only=True,
+        allow_null=True,
+    )
+    university_name = serializers.CharField(source='university.name', read_only=True)
+    scholarship_name = serializers.CharField(source='scholarship.name', read_only=True)
+
+    class Meta:
+        model = Application
+        fields = (
+            'id',
+            'student',
+            'student_name',
+            'student_email',
+            'application_type',
+            'university',
+            'university_name',
+            'program_name',
+            'degree_level',
+            'scholarship',
+            'scholarship_name',
+            'status',
+            'submission_date',
+            'deadline_date',
+            'decision_date',
+            'application_id',
+            'application_url',
+            'consultant',
+            'consultant_name',
+            'consultant_email',
+            'notes',
+            'admin_notes',
+            'status_updates',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = (
+            'id',
+            'student',
+            'student_name',
+            'student_email',
+            'application_type',
+            'university',
+            'university_name',
+            'program_name',
+            'degree_level',
+            'scholarship',
+            'scholarship_name',
+            'submission_date',
+            'deadline_date',
+            'decision_date',
+            'application_id',
+            'application_url',
+            'consultant_name',
+            'consultant_email',
+            'notes',
+            'status_updates',
+            'created_at',
+            'updated_at',
+        )
 
 
 class SavedOpportunitySerializer(serializers.ModelSerializer):

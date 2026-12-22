@@ -4,12 +4,12 @@ export default function PrivacyPage() {
   return (
     <PublicPageShell
       title="Privacy Notice"
-      description="A plain-language overview of information handled by Gofer Exam."
+      description="A plain-language overview of information handled by Gofer Scholar."
     >
       <article className="space-y-5 rounded-xl bg-white p-6 leading-7 text-gray-700 shadow-sm sm:p-8">
         <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
           This notice is a preliminary summary, not a substitute for a reviewed privacy policy.
-          Gofer Exam should confirm its data practices and obtain legal review before relying on it
+          Gofer Scholar should confirm its data practices and obtain legal review before relying on it
           as a production policy.
         </p>
         <section>
@@ -25,7 +25,7 @@ export default function PrivacyPage() {
           <p className="mt-2">
             Account information is needed to provide account-related features. This website also
             displays public education and scholarship information. Confirm the full purposes,
-            retention periods, and service providers with Gofer Exam before submitting personal data.
+            retention periods, and service providers with Gofer Scholar before submitting personal data.
           </p>
         </section>
         <section>

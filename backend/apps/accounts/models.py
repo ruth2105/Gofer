@@ -193,7 +193,7 @@ class PhoneVerificationChallenge(models.Model):
     send_count = models.PositiveSmallIntegerField(default=0)
     failed_attempts = models.PositiveSmallIntegerField(default=0)
     consumed_at = models.DateTimeField(null=True, blank=True)
-    provider_message_sid = models.CharField(max_length=34, blank=True)
+    provider_message_sid = models.CharField(max_length=128, blank=True)
 
     class Meta:
         indexes = [

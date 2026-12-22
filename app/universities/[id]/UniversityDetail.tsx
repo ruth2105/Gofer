@@ -140,7 +140,7 @@ export default function UniversityDetail({ id }: { id: string }) {
             <h1 className="text-3xl font-bold text-gray-900 md:text-4xl">{university.name}</h1>
             {university.is_partner && (
               <span className="mt-3 inline-block rounded-full bg-teal-100 px-3 py-1 text-sm font-medium text-teal-900">
-                Gofer Exam partner
+                Gofer Scholar partner
               </span>
             )}
           </header>

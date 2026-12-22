@@ -12,6 +12,7 @@ Includes:
 import json
 import re
 import uuid
+from decimal import Decimal
 from urllib.parse import urlsplit, urlunsplit
 
 from django.core.exceptions import ValidationError
@@ -402,6 +403,7 @@ class Opportunity(models.Model):
         ('OPEN', 'Open'),
         ('CLOSED', 'Closed'),
         ('EXPIRED', 'Expired'),
+        ('ARCHIVED', 'Archived'),
     ]
 
     EMPLOYMENT_TYPE_CHOICES = [
@@ -517,7 +519,7 @@ class Opportunity(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
     )
     compensation_currency = models.CharField(max_length=3, blank=True)
     compensation_period = models.CharField(
@@ -1021,6 +1023,23 @@ class OpportunitySourceRecord(models.Model):
                             'and official link.'
                         )
                     })
+
+                if (
+                    self.source_payload.get('intake_method') == 'MANUAL_ADMIN'
+                ):
+                    from apps.scholarships.services.manual_source import (
+                        scholarship_evidence_snapshot,
+                    )
+
+                    if self.source_payload.get('scholarship_facts') != (
+                        scholarship_evidence_snapshot(scholarship)
+                    ):
+                        raise ValidationError({
+                            'scholarship': (
+                                'Verified evidence must match the latest saved '
+                                'scholarship facts. Replace the evidence before re-verifying.'
+                            )
+                        })
 
         if (
             self.opportunity_id

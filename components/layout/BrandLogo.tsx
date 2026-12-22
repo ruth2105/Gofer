@@ -11,7 +11,7 @@ export function BrandLogo({ variant = 'light', className }: BrandLogoProps) {
     <span className={cn('inline-flex items-center gap-3', className)}>
       <Image
         src="/gofer-exam-mascot.png"
-        alt="Gofer Exam lion and robot mascot"
+        alt="Gofer Scholar lion and robot mascot"
         width={64}
         height={64}
         priority
@@ -23,7 +23,7 @@ export function BrandLogo({ variant = 'light', className }: BrandLogoProps) {
           'text-lg font-bold leading-tight tracking-tight',
           variant === 'dark' ? 'text-white' : 'text-primary-900'
         )}>
-          Gofer Exam
+          Gofer Scholar
         </span>
         <span className={cn(
           'mt-1 text-[0.58rem] font-semibold uppercase leading-relaxed tracking-[0.11em]',

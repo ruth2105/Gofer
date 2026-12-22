@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import SecurityAuditEvent, User
 from apps.consultations.models import Consultation
@@ -224,6 +224,217 @@ class AdminManagementApiTests(APITestCase):
         opportunity.refresh_from_db()
         self.assertFalse(opportunity.is_published)
 
+    @patch(
+        'apps.opportunities.services.opportunity_collector._robots_allowed',
+        return_value=True,
+    )
+    @patch(
+        'apps.opportunities.services.opportunity_collector._fetch_https',
+        return_value=(
+            b'<rss><channel><item>'
+            b'<title>Collected Public Fellowship</title>'
+            b'<guid>collected-public-fellowship</guid>'
+            b'<link>https://official.example.org/fellowship</link>'
+            b'<application_url>https://official.example.org/apply</application_url>'
+            b'<application_deadline>2031-01-01</application_deadline>'
+            b'<description>Official fellowship details.</description>'
+            b'</item></channel></rss>'
+        ),
+    )
+    def test_collection_to_review_publication_and_archive_workflow(
+        self,
+        _fetch,
+        _robots,
+    ):
+        source = self.create_source(
+            name='Official fellowship feed',
+            base_url='https://official.example.org/feed.xml',
+            collection_config={
+                'target': 'opportunity',
+                'category': 'FELLOWSHIP',
+            },
+            is_active=False,
+        )
+        enabled = self.client.patch(
+            f'/api/v1/opportunities/admin/sources/{source.pk}/',
+            {'is_active': True},
+            format='json',
+        )
+        self.assertEqual(enabled.status_code, status.HTTP_200_OK)
+        self.assertTrue(enabled.data['is_active'])
+
+        collected = self.client.post(
+            f'/api/v1/opportunities/admin/sources/{source.pk}/collect/',
+            {},
+            format='json',
+        )
+        self.assertEqual(collected.status_code, status.HTTP_200_OK)
+        self.assertEqual(collected.data['status'], 'SUCCEEDED')
+        self.assertEqual(collected.data['records_created'], 1)
+
+        opportunity = Opportunity.objects.get(
+            title='Collected Public Fellowship',
+        )
+        record = OpportunitySourceRecord.objects.get(
+            source=source,
+            opportunity=opportunity,
+        )
+        self.assertEqual(record.verification_status, 'NEEDS_REVIEW')
+        self.assertFalse(opportunity.is_published)
+        self.assertEqual(
+            self.client.get('/api/v1/opportunities/admin/collection-runs/').data[
+                'count'
+            ],
+            1,
+        )
+
+        public_client = APIClient()
+        self.assertEqual(
+            public_client.get('/api/v1/opportunities/').data['count'],
+            0,
+        )
+        verified = self.client.post(
+            f'/api/v1/opportunities/admin/source-records/{record.pk}/verify/',
+            {},
+            format='json',
+        )
+        self.assertEqual(verified.status_code, status.HTTP_200_OK)
+        self.assertEqual(verified.data['verification_status'], 'VERIFIED')
+
+        published = self.client.patch(
+            f'/api/v1/opportunities/{opportunity.slug}/',
+            {'is_published': True},
+            format='json',
+        )
+        self.assertEqual(published.status_code, status.HTTP_200_OK)
+        visible = public_client.get('/api/v1/opportunities/')
+        self.assertEqual(visible.status_code, status.HTTP_200_OK)
+        self.assertEqual(visible.data['count'], 1)
+        self.assertEqual(
+            visible.data['results'][0]['application_url'],
+            'https://official.example.org/apply',
+        )
+
+        archived = self.client.post(
+            f'/api/v1/opportunities/{opportunity.slug}/archive/',
+            {},
+            format='json',
+        )
+        self.assertEqual(archived.status_code, status.HTTP_200_OK)
+        self.assertEqual(archived.data['status'], 'ARCHIVED')
+        self.assertFalse(archived.data['is_published'])
+        self.assertEqual(
+            public_client.get('/api/v1/opportunities/').data['count'],
+            0,
+        )
+
+    def test_verified_opportunity_publish_edit_and_public_visibility(self):
+        source = self.create_source()
+        opportunity = self.create_opportunity(
+            title='Public Research Fellowship',
+            organization='Public Research Organization',
+        )
+        run = CollectionRun.objects.create(source=source)
+        record = OpportunitySourceRecord.objects.create(
+            source=source,
+            collection_run=run,
+            opportunity=opportunity,
+            source_record_key='public-research-fellowship',
+            official_source_url='https://official.example.org/fellowship',
+            official_application_url=opportunity.application_url,
+            source_title=opportunity.title,
+            normalized_title=opportunity.title.casefold(),
+            normalized_organization=opportunity.organization.casefold(),
+            normalized_deadline=opportunity.application_deadline,
+            content_hash='a' * 64,
+            identity_fingerprint='b' * 64,
+            source_payload={'record_kind': 'OPPORTUNITY'},
+        )
+        unpublished = self.create_opportunity(
+            title='Unpublished Research Fellowship',
+            organization='Another Research Organization',
+        )
+
+        self.client.force_authenticate(user=None)
+        self.assertEqual(
+            self.client.get('/api/v1/opportunities/').data['count'],
+            0,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/v1/opportunities/{opportunity.slug}/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        verified = self.client.post(
+            f'/api/v1/opportunities/admin/source-records/{record.pk}/verify/',
+            {},
+            format='json',
+        )
+        self.assertEqual(verified.status_code, status.HTTP_200_OK)
+        published = self.client.patch(
+            f'/api/v1/opportunities/{opportunity.slug}/',
+            {'is_published': True},
+            format='json',
+        )
+        self.assertEqual(published.status_code, status.HTTP_200_OK)
+        self.assertTrue(published.data['is_published'])
+
+        edited = self.client.patch(
+            f'/api/v1/opportunities/{opportunity.slug}/',
+            {'description': 'Updated official programme description.'},
+            format='json',
+        )
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            edited.data['description'],
+            'Updated official programme description.',
+        )
+
+        self.client.force_authenticate(user=None)
+        public_list = self.client.get(
+            '/api/v1/opportunities/',
+            {'search': 'Public Research Fellowship', 'category': 'FELLOWSHIP'},
+        )
+        self.assertEqual(public_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(public_list.data['count'], 1)
+        public_record = public_list.data['results'][0]
+        self.assertEqual(public_record['slug'], opportunity.slug)
+        self.assertEqual(
+            public_record['application_url'],
+            opportunity.application_url,
+        )
+        self.assertEqual(
+            public_record['verified_sources'][0]['organization'],
+            source.organization,
+        )
+        detail = self.client.get(
+            f'/api/v1/opportunities/{opportunity.slug}/',
+        )
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail.data['description'], 'Updated official programme description.')
+        self.assertNotIn(
+            unpublished.slug,
+            {item['slug'] for item in public_list.data['results']},
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        archived = self.client.post(
+            f'/api/v1/opportunities/{opportunity.slug}/archive/',
+            {},
+            format='json',
+        )
+        self.assertEqual(archived.status_code, status.HTTP_200_OK)
+        self.client.force_authenticate(user=None)
+        self.assertEqual(
+            self.client.get(f'/api/v1/opportunities/{opportunity.slug}/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.get('/api/v1/opportunities/').data['count'],
+            0,
+        )
+
     def test_admin_opportunity_list_filters_by_source_and_verification(self):
         source = self.create_source()
         opportunity = self.create_opportunity()
@@ -262,6 +473,36 @@ class AdminManagementApiTests(APITestCase):
         )
         self.assertEqual(no_match.data['count'], 0)
         self.assertNotIn(str(other.pk), listed_ids)
+
+    def test_admin_can_archive_opportunity_without_exposing_it_publicly(self):
+        opportunity = self.create_opportunity()
+
+        self.client.force_authenticate(user=self.student)
+        denied = self.client.post(
+            f'/api/v1/opportunities/{opportunity.slug}/archive/',
+            {},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.admin)
+        archived = self.client.post(
+            f'/api/v1/opportunities/{opportunity.slug}/archive/',
+            {},
+            format='json',
+        )
+        self.assertEqual(archived.status_code, status.HTTP_200_OK)
+        self.assertEqual(archived.data['status'], 'ARCHIVED')
+        self.assertFalse(archived.data['is_published'])
+        self.assertTrue(
+            Opportunity.objects.filter(pk=opportunity.pk, status='ARCHIVED').exists()
+        )
+        self.client.force_authenticate(user=None)
+        public_list = self.client.get('/api/v1/opportunities/')
+        self.assertNotIn(
+            opportunity.slug,
+            {item['slug'] for item in public_list.data['results']},
+        )
 
     def test_service_management_and_reports_are_api_backed_and_audited(self):
         created = self.client.post(

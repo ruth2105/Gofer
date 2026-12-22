@@ -1,0 +1,11 @@
+[Unit]
+Description=Run due general opportunity collection hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+Unit=gofer-collect-opportunities.service
+
+[Install]
+WantedBy=timers.target

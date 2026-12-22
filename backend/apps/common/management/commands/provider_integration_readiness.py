@@ -9,7 +9,7 @@ from apps.common.provider_integration import (
 
 
 class Command(BaseCommand):
-    help = 'Report local Brevo and Twilio configuration readiness without sending.'
+    help = 'Report local Brevo and SMSHub configuration readiness without sending.'
 
     def handle(self, *args, **options):
         try:
@@ -31,30 +31,16 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             self._status(
-                'Twilio account SID (valid format)',
-                readiness['twilio_account_sid'],
+                'SMSHub API key (format)',
+                readiness['smshub_api_key'],
             )
         )
         self.stdout.write(
-            self._status('Twilio auth token', readiness['twilio_auth_token'])
+            'SMSHub account approval, KYC, credits, and recipient authorization: '
+            'verify manually before live sends.'
         )
         self.stdout.write(
-            self._status(
-                'Twilio sender (E.164 or alphanumeric format)',
-                readiness['twilio_sender'],
-            )
-        )
-        self.stdout.write(
-            self._status(
-                'Ethiopia-compatible alphanumeric sender format',
-                readiness['twilio_ethiopia_sender_format'],
-            )
-        )
-        self.stdout.write(
-            'Ethiopia Sender ID registration: manual Twilio Console confirmation required'
-        )
-        self.stdout.write(
-            'Provider credentials and Ethiopia sender format ready: '
+            'Provider credentials and sender format ready: '
             + ('yes' if all_providers_ready(readiness) else 'no')
         )
         self.stdout.write('No provider requests were made.')

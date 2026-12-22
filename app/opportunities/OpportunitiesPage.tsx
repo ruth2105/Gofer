@@ -15,7 +15,7 @@ import { Select } from '@/components/ui/Select';
 import {
   api,
   OpportunityApiRecord,
-  PaginatedResponse,
+  OpportunityFeedApiResponse,
 } from '@/lib/api/client';
 import { getApiErrorMessage } from '@/lib/api/errors';
 
@@ -66,7 +66,7 @@ export default function OpportunitiesPage({
   category?: 'JOB' | 'INTERNSHIP';
   initialSearch?: string;
 }) {
-  const [results, setResults] = useState<PaginatedResponse<OpportunityApiRecord> | null>(null);
+  const [results, setResults] = useState<OpportunityFeedApiResponse | null>(null);
   const [filters, setFilters] = useState<OpportunityFilters>({
     search: initialSearch,
     category: category ?? '',
@@ -306,6 +306,11 @@ export default function OpportunitiesPage({
         </section>
 
         <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          {results?.source_status?.eacea === 'unavailable' && (
+            <p className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+              The EACEA catalogue is temporarily unavailable. Published Gofer opportunities are still shown.
+            </p>
+          )}
           {loading ? (
             <FeedbackState
               variant="loading"

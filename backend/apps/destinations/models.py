@@ -4,6 +4,7 @@ Study abroad destination countries with comprehensive information.
 """
 
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils.text import slugify
@@ -56,13 +57,17 @@ class Destination(models.Model):
     )
     is_popular = models.BooleanField(default=False)
     is_featured = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
     
     # Educational System
     education_quality_rating = models.DecimalField(
         max_digits=3,
         decimal_places=1,
         default=0.0,
-        validators=[MinValueValidator(0), MaxValueValidator(5)],
+        validators=[
+            MinValueValidator(Decimal('0.0')),
+            MaxValueValidator(Decimal('5.0')),
+        ],
         help_text='Education quality rating out of 5'
     )
     
@@ -71,14 +76,14 @@ class Destination(models.Model):
         max_digits=12,
         decimal_places=2,
         default=0.00,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
         help_text='Average annual tuition in USD'
     )
     average_living_cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         default=0.00,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
         help_text='Average monthly living cost in USD'
     )
     
@@ -116,7 +121,10 @@ class Destination(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        validators=[
+            MinValueValidator(Decimal('0')),
+            MaxValueValidator(Decimal('100')),
+        ],
         help_text='Student visa approval rate percentage'
     )
     visa_processing_time = models.CharField(
@@ -170,7 +178,13 @@ class Destination(models.Model):
     def save(self, *args, **kwargs):
         """Auto-generate slug if not provided."""
         if not self.slug:
-            self.slug = slugify(self.name)
+            base_slug = slugify(self.name)
+            slug = base_slug
+            counter = 1
+            while Destination.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug = f'{base_slug}-{counter}'
+                counter += 1
+            self.slug = slug
         
         super().save(*args, **kwargs)
     

@@ -9,6 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.common.models import Country
+from apps.opportunities.serializers import OpportunitySourceRecordSerializer
 from .models import Scholarship
 
 
@@ -316,7 +317,89 @@ class ScholarshipDetailSerializer(
                 'url': record.official_source_url,
                 'organization': record.source.organization,
                 'verified_at': record.verified_at,
-                'verified_by': 'Gofer Exam administrator',
+                'verified_by': 'Gofer Scholar administrator',
             }
             for record in records
         ]
+
+
+class AdminScholarshipSerializer(ScholarshipDetailSerializer):
+    """Full scholarship representation for authenticated administrators."""
+
+    is_published = serializers.BooleanField(read_only=True)
+    published_at = serializers.DateTimeField(read_only=True)
+    view_count = serializers.IntegerField(read_only=True)
+    application_count = serializers.IntegerField(read_only=True)
+    success_rate = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        read_only=True,
+    )
+    contact_email = serializers.EmailField(required=False, allow_blank=True)
+    source_url = serializers.URLField(write_only=True, required=False)
+    source_records = OpportunitySourceRecordSerializer(many=True, read_only=True)
+
+    class Meta(ScholarshipDetailSerializer.Meta):
+        fields = (
+            *ScholarshipDetailSerializer.Meta.fields,
+            'is_published',
+            'published_at',
+            'view_count',
+            'application_count',
+            'success_rate',
+            'contact_email',
+            'created_at',
+            'updated_at',
+            'source_records',
+            'source_url',
+        )
+        read_only_fields = (
+            *ScholarshipDetailSerializer.Meta.read_only_fields,
+            'is_published',
+            'published_at',
+            'view_count',
+            'application_count',
+            'success_rate',
+            'created_at',
+            'updated_at',
+            'source_records',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            self.fields['source_url'].read_only = True
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        source_url = attrs.get('source_url')
+
+        if self.instance is None:
+            if not source_url:
+                raise serializers.ValidationError({
+                    'source_url': 'An official source URL is required.'
+                })
+
+            if not attrs.get('application_url') and not attrs.get('website_url'):
+                attrs['website_url'] = source_url
+            elif (
+                not attrs.get('application_url')
+                and attrs.get('website_url', '').rstrip('/')
+                != source_url.rstrip('/')
+            ):
+                raise serializers.ValidationError({
+                    'source_url': (
+                        'Without an application URL, the official source page '
+                        'must match the scholarship website URL.'
+                    )
+                })
+
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop('source_url', None)
+        return super().create(validated_data)
+
+
+class ScholarshipEvidenceReplacementSerializer(serializers.Serializer):
+    source_url = serializers.URLField()

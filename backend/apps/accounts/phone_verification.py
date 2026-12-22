@@ -14,8 +14,8 @@ from .models import PhoneVerificationChallenge, User
 from .sms import (
     SMSConfigurationError,
     SMSDeliveryError,
-    send_twilio_sms,
-    validate_twilio_configuration,
+    send_smshub_sms,
+    validate_smshub_configuration,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def normalize_ethiopian_mobile(value):
 
 def send_phone_verification_code(user, phone_number):
     try:
-        validate_twilio_configuration()
+        validate_smshub_configuration()
     except SMSConfigurationError as error:
         logger.error(
             'Phone verification SMS is not configured for user_id=%s exception_type=%s',
@@ -69,8 +69,10 @@ def send_phone_verification_code(user, phone_number):
     now = timezone.now()
     otp = f'{secrets.randbelow(1_000_000):06d}'
     message = (
-        f'GOFER EXAM verification code: {otp}. '
-        f'It expires in {settings.PHONE_OTP_TTL_MINUTES} minutes. Do not share it.'
+        f'Your Gofer Scholar verification code is {otp}. '
+        'Use it to verify your phone. '
+        f'Expires in {settings.PHONE_OTP_TTL_MINUTES} min. '
+        "If you didn't request it, ignore this SMS."
     )
 
     with transaction.atomic():
@@ -132,7 +134,7 @@ def send_phone_verification_code(user, phone_number):
         challenge_id = challenge.pk
 
     try:
-        message_sid = send_twilio_sms(phone_number, message)
+        message_sid = send_smshub_sms(phone_number, message)
     except (SMSConfigurationError, SMSDeliveryError) as error:
         logger.error(
             'Phone verification SMS was not accepted for user_id=%s exception_type=%s',

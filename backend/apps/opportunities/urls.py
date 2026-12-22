@@ -11,14 +11,26 @@ from .views import (
 app_name = 'opportunities'
 
 router = DefaultRouter()
-router.register('', OpportunityViewSet, basename='opportunity')
-router.register('admin/sources', AdminOpportunitySourceViewSet, basename='admin-source')
-router.register('admin/source-records', AdminOpportunitySourceRecordViewSet, basename='admin-source-record')
-router.register('admin/collection-runs', AdminCollectionRunViewSet, basename='admin-collection-run')
+router.register(
+    'admin/sources',
+    AdminOpportunitySourceViewSet,
+    basename='admin-source',
+)
+router.register(
+    'admin/source-records',
+    AdminOpportunitySourceRecordViewSet,
+    basename='admin-source-record',
+)
+router.register(
+    'admin/collection-runs',
+    AdminCollectionRunViewSet,
+    basename='admin-collection-run',
+)
 router.register(
     'admin/telegram-submissions',
     AdminTelegramSubmissionViewSet,
     basename='admin-telegram-submission',
 )
+router.register('', OpportunityViewSet, basename='opportunity')
 
 urlpatterns = router.urls

@@ -2,12 +2,12 @@ import { PublicPageShell } from '@/components/layout/PublicPageShell';
 
 const questions = [
   {
-    question: 'Is Gofer Exam free to use?',
-    answer: 'Browsing the public information on this website is free. Confirm any consultation scope or fees with Gofer Exam before engaging a service.',
+    question: 'Is Gofer Scholar free to use?',
+    answer: 'Browsing the public information on this website is free. Confirm any consultation scope or fees with Gofer Scholar before engaging a service.',
   },
   {
-    question: 'Can Gofer Exam guarantee admission, a scholarship, or a visa?',
-    answer: 'No. Decisions are made by universities, scholarship providers, and government authorities. Gofer Exam does not guarantee outcomes.',
+    question: 'Can Gofer Scholar guarantee admission, a scholarship, or a visa?',
+    answer: 'No. Decisions are made by universities, scholarship providers, and government authorities. Gofer Scholar does not guarantee outcomes.',
   },
   {
     question: 'Are scholarship deadlines and requirements guaranteed to be current?',
@@ -23,7 +23,7 @@ export default function FAQPage() {
   return (
     <PublicPageShell
       title="Frequently Asked Questions"
-      description="Answers to common questions about using Gofer Exam."
+      description="Answers to common questions about using Gofer Scholar."
     >
       <div className="space-y-4">
         {questions.map(({ question, answer }) => (

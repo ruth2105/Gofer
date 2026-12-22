@@ -11,11 +11,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.opportunities.models import (
-    CollectionRun,
     Opportunity,
     OpportunitySourceRecord,
 )
 
+from .collection_runs import start_collection_run
 from .scholarship_collector import (
     CollectionError,
     _fetch_https,
@@ -746,11 +746,14 @@ def collect_opportunity_source(
     trigger_type='MANUAL',
     allow_inactive=False,
 ):
-    run = CollectionRun.objects.create(
-        source=source,
+    run = start_collection_run(
+        source,
         trigger_type=trigger_type,
         collector_version=COLLECTOR_VERSION,
     )
+    if run.status == 'CANCELLED':
+        return run
+
     config = source.collection_config or {}
     errors = {}
     detail_failures = []

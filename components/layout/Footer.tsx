@@ -27,7 +27,7 @@ export const Footer: React.FC = () => {
           <div>
             <Link
               href="/"
-              aria-label="Gofer Exam - Home"
+              aria-label="Gofer Scholar - Home"
               className="mb-4 inline-flex rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-gold/40"
             >
               <BrandLogo variant="dark" />
@@ -96,7 +96,7 @@ export const Footer: React.FC = () => {
 
         <div className="mt-8 border-t border-primary-800 pt-8">
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-            <p className="text-sm text-gray-400">© {currentYear} Gofer Exam. All rights reserved.</p>
+            <p className="text-sm text-gray-400">© {currentYear} Gofer Scholar. All rights reserved.</p>
             <div className="flex gap-6">
               <Link href="/privacy" className={linkClass}>Privacy Policy</Link>
               <Link href="/terms" className={linkClass}>Terms of Service</Link>
@@ -104,7 +104,7 @@ export const Footer: React.FC = () => {
             </div>
           </div>
           <p className="mt-4 text-center text-xs text-gray-300">
-            Gofer Exam is an independent educational consultancy and is not affiliated with TOEFL, IELTS, or Duolingo English Test.
+            Gofer Scholar is an independent educational consultancy and is not affiliated with TOEFL, IELTS, or Duolingo English Test.
             We do not guarantee admission, scholarships, or visa approvals. All outcomes are subject to institution and government decisions.
           </p>
         </div>

@@ -43,3 +43,30 @@ class DestinationDetailSerializer(serializers.ModelSerializer):
             'embassy_website',
         )
         read_only_fields = ('id', 'slug', 'total_cost_estimate')
+
+
+class AdminDestinationSerializer(DestinationDetailSerializer):
+    """Full destination representation for authenticated administrators."""
+
+    is_active = serializers.BooleanField(required=False)
+    view_count = serializers.IntegerField(read_only=True)
+    scholarship_count = serializers.IntegerField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+    class Meta(DestinationDetailSerializer.Meta):
+        fields = (
+            *DestinationDetailSerializer.Meta.fields,
+            'view_count',
+            'scholarship_count',
+            'created_at',
+            'updated_at',
+            'is_active',
+        )
+        read_only_fields = (
+            *DestinationDetailSerializer.Meta.read_only_fields,
+            'view_count',
+            'scholarship_count',
+            'created_at',
+            'updated_at',
+        )

@@ -251,6 +251,25 @@ class OpportunityViewSet(viewsets.ModelViewSet):
             return Response(results, status=status.HTTP_200_OK)
         return self.get_paginated_response(results)
 
+    @action(detail=True, methods=('post',))
+    def archive(self, request, slug=None):
+        opportunity = self.get_object()
+        opportunity.is_published = False
+        opportunity.status = 'ARCHIVED'
+        opportunity.save(
+            update_fields=('is_published', 'status', 'updated_at'),
+        )
+        record_security_event(
+            'ADMIN_OPPORTUNITY_ARCHIVED',
+            actor=request.user,
+            details={
+                'object_type': 'opportunity',
+                'object_id': str(opportunity.pk),
+                'title': opportunity.title,
+            },
+        )
+        return Response(self.get_serializer(opportunity).data)
+
 
 class AdminOpportunitySourceViewSet(viewsets.ModelViewSet):
     serializer_class = OpportunitySourceSerializer

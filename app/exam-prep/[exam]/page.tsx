@@ -73,7 +73,7 @@ export default async function ExamPrepDetailPage({
           {details.officialName} (opens in a new tab)
         </a>
         <p className="mt-6 text-sm text-gray-600">
-          Gofer Exam is not a test provider. Test formats, fees, dates, and institution requirements
+          Gofer Scholar is not a test provider. Test formats, fees, dates, and institution requirements
           may change; verify them directly with the test provider and your institution.
         </p>
         <Link href="/exam-prep" className="mt-6 inline-block text-primary-700 underline">

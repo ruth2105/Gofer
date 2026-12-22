@@ -81,6 +81,7 @@ class Scholarship(models.Model):
         ('UPCOMING', 'Upcoming'),
         ('CLOSED', 'Closed'),
         ('EXPIRED', 'Expired'),
+        ('ARCHIVED', 'Archived'),
     ]
 
     NATIONALITY_ELIGIBILITY_CHOICES = [
@@ -160,7 +161,7 @@ class Scholarship(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
         help_text='Scholarship amount in USD',
     )
     amount_type = models.CharField(
@@ -211,7 +212,10 @@ class Scholarship(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0.0), MaxValueValidator(4.0)],
+        validators=[
+            MinValueValidator(Decimal('0.0')),
+            MaxValueValidator(Decimal('4.0')),
+        ],
     )
     minimum_work_experience_years = models.PositiveSmallIntegerField(
         null=True,
@@ -304,7 +308,10 @@ class Scholarship(models.Model):
         max_digits=5,
         decimal_places=2,
         default=0.00,
-        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        validators=[
+            MinValueValidator(Decimal('0')),
+            MaxValueValidator(Decimal('100')),
+        ],
     )
 
     # Timestamps

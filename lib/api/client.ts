@@ -3,7 +3,8 @@
  * Browser sessions use HttpOnly JWT cookies and a CSRF token kept in memory.
  */
 
-import axios, {
+import axios from 'axios';
+import type {
   AxiosError,
   AxiosInstance,
   InternalAxiosRequestConfig,
@@ -252,8 +253,14 @@ export interface ScholarshipApiRecord {
   duration: string;
   application_url?: string;
   website_url?: string;
-  status: string;
+  status: 'UNKNOWN' | 'OPEN' | 'UPCOMING' | 'CLOSED' | 'EXPIRED' | 'ARCHIVED';
   is_featured: boolean;
+  is_published?: boolean;
+  published_at?: string | null;
+  view_count?: number;
+  application_count?: number;
+  success_rate?: string;
+  contact_email?: string;
   eligibility?: string[] | null;
   fields?: string[] | null;
   nationality_eligibility?: 'ALL' | 'SPECIFIC' | 'NOT_CONFIRMED';
@@ -264,6 +271,7 @@ export interface ScholarshipApiRecord {
   excluded_residence_countries?: string[];
   documents_required?: string[];
   verified_sources?: VerifiedSourceApiRecord[];
+  source_records?: AdminOpportunitySourceRecordApiRecord[];
 }
 
 export interface ScholarshipSourcePreviewRecord {
@@ -308,6 +316,9 @@ export interface UniversityApiRecord {
   address?: string;
   image?: string | null;
   logo?: string | null;
+  is_active?: boolean;
+  admissions_email?: string;
+  phone_number?: string;
 }
 
 export interface DestinationApiRecord {
@@ -328,11 +339,13 @@ export interface DestinationApiRecord {
   work_hours_per_week?: number;
   post_study_work_visa?: boolean;
   post_study_work_duration?: string;
+  english_required?: boolean;
   required_tests?: string[];
   scholarship_availability?: string;
   visa_processing_time?: string;
   official_education_website?: string;
   embassy_website?: string;
+  is_active?: boolean;
 }
 
 export interface ServiceApiRecord {
@@ -384,11 +397,18 @@ export interface OpportunityApiRecord {
   application_deadline: string | null;
   application_url: string;
   official_website: string;
-  status: 'UPCOMING' | 'OPEN' | 'CLOSED' | 'EXPIRED';
+  status: 'UPCOMING' | 'OPEN' | 'CLOSED' | 'EXPIRED' | 'ARCHIVED' | 'NOT_CONFIRMED';
   is_published: boolean;
   is_featured: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface OpportunityFeedApiResponse extends PaginatedResponse<OpportunityApiRecord> {
+  source_status?: {
+    django: 'available';
+    eacea: 'available' | 'unavailable';
+  };
 }
 
 export interface OpportunityMatchApiRecord {
@@ -518,6 +538,21 @@ export interface DocumentApiRecord {
   verification_notes?: string | null;
   verified_at?: string | null;
   expiry_date?: string | null;
+  is_expired: boolean;
+  is_confidential: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentListApiRecord {
+  id: string;
+  owner_name: string;
+  document_type: DocumentApiRecord['document_type'];
+  title: string;
+  file_size_mb: number;
+  file_extension: string;
+  status: DocumentApiRecord['status'];
+  expiry_date: string | null;
   is_expired: boolean;
   is_confidential: boolean;
   created_at: string;
@@ -676,6 +711,16 @@ export interface ConsultantApplicationApiRecord {
   updated_at: string;
 }
 
+export interface AdminApplicationApiRecord extends ApplicationApiRecord {
+  student: string;
+  student_name: string;
+  student_email: string;
+  consultant: string | null;
+  consultant_name: string | null;
+  consultant_email: string | null;
+  admin_notes: string;
+}
+
 export interface AdminOverviewApiRecord {
   users: {
     registered?: number;
@@ -766,6 +811,7 @@ const apiClient: AxiosInstance = axios.create({
 
 let csrfToken: string | null = null;
 let currentUser: UserApiRecord | null = null;
+let currentUserRequest: Promise<UserApiRecord> | null = null;
 
 async function getCsrfToken(): Promise<string> {
   if (!csrfToken) {
@@ -781,7 +827,22 @@ async function getCsrfToken(): Promise<string> {
 export const clearAuth = (): void => {
   currentUser = null;
   csrfToken = null;
+  currentUserRequest = null;
 };
+
+function getCurrentUser(): Promise<UserApiRecord> {
+  if (currentUserRequest) return currentUserRequest;
+
+  const request = apiClient.get<UserApiRecord>('/auth/me/').then(({ data }) => {
+    currentUser = data;
+    return data;
+  });
+  const trackedRequest = request.finally(() => {
+    if (currentUserRequest === trackedRequest) currentUserRequest = null;
+  });
+  currentUserRequest = trackedRequest;
+  return trackedRequest;
+}
 
 function notifyAuthChanged(): void {
   if (typeof window !== 'undefined') {
@@ -994,11 +1055,7 @@ export const api = {
       return response.data;
     },
 
-    getCurrentUser: async () => {
-      const response = await apiClient.get<UserApiRecord>('/auth/me/');
-      currentUser = response.data;
-      return response.data;
-    },
+    getCurrentUser,
 
     updateProfile: async (data: {
       first_name?: string;
@@ -1284,6 +1341,13 @@ export const api = {
       });
       return response.data;
     },
+    byApplication: async (applicationId: string) => {
+      const response = await apiClient.get<DocumentListApiRecord[]>(
+        '/documents/by_application/',
+        { params: { application_id: applicationId } }
+      );
+      return response.data;
+    },
   },
 
   consultant: {
@@ -1341,6 +1405,30 @@ export const api = {
       );
       return response.data;
     },
+    applications: async (params?: {
+      page?: number;
+      search?: string;
+      status?: ApplicationApiRecord['status'];
+      application_type?: ApplicationApiRecord['application_type'];
+      consultant?: string;
+      ordering?: string;
+    }) => {
+      const response = await apiClient.get<PaginatedResponse<AdminApplicationApiRecord>>(
+        '/applications/admin/applications/',
+        { params }
+      );
+      return response.data;
+    },
+    updateApplication: async (
+      applicationId: string,
+      data: Partial<Pick<AdminApplicationApiRecord, 'status' | 'consultant' | 'admin_notes'>>
+    ) => {
+      const response = await apiClient.patch<AdminApplicationApiRecord>(
+        `/applications/admin/applications/${applicationId}/`,
+        data
+      );
+      return response.data;
+    },
     opportunities: async (params?: {
       category?: OpportunityApiRecord['category'];
       source?: string;
@@ -1378,6 +1466,161 @@ export const api = {
       const response = await apiClient.patch<OpportunityApiRecord>(
         `/admin/opportunities/${slug}/`,
         data
+      );
+      return response.data;
+    },
+    archiveOpportunity: async (slug: string) => {
+      const response = await apiClient.post<OpportunityApiRecord>(
+        `/admin/opportunities/${slug}/archive/`,
+        {}
+      );
+      return response.data;
+    },
+    scholarships: async (params?: {
+      search?: string;
+      status?: ScholarshipApiRecord['status'];
+      is_published?: boolean;
+      is_featured?: boolean;
+      page?: number;
+      ordering?: string;
+    }) => {
+      const response = await apiClient.get<PaginatedResponse<ScholarshipApiRecord>>(
+        '/scholarships/admin/',
+        { params }
+      );
+      return response.data;
+    },
+    createScholarship: async (
+      data: Partial<ScholarshipApiRecord> & { source_url: string }
+    ) => {
+      const response = await apiClient.post<ScholarshipApiRecord>(
+        '/scholarships/admin/',
+        data
+      );
+      return response.data;
+    },
+    updateScholarship: async (
+      slug: string,
+      data: Partial<ScholarshipApiRecord>
+    ) => {
+      const response = await apiClient.patch<ScholarshipApiRecord>(
+        `/scholarships/admin/${slug}/`,
+        data
+      );
+      return response.data;
+    },
+    replaceScholarshipEvidence: async (
+      slug: string,
+      sourceUrl: string,
+    ) => {
+      const response = await apiClient.post<ScholarshipApiRecord>(
+        `/scholarships/admin/${slug}/replace-evidence/`,
+        { source_url: sourceUrl },
+      );
+      return response.data;
+    },
+    publishScholarship: async (slug: string) => {
+      const response = await apiClient.post<ScholarshipApiRecord>(
+        `/scholarships/admin/${slug}/publish/`,
+        {}
+      );
+      return response.data;
+    },
+    rejectScholarship: async (slug: string) => {
+      const response = await apiClient.post<ScholarshipApiRecord>(
+        `/scholarships/admin/${slug}/reject/`,
+        {}
+      );
+      return response.data;
+    },
+    archiveScholarship: async (slug: string) => {
+      const response = await apiClient.post<ScholarshipApiRecord>(
+        `/scholarships/admin/${slug}/archive/`,
+        {}
+      );
+      return response.data;
+    },
+    universities: async (params?: {
+      search?: string;
+      is_active?: boolean;
+      page?: number;
+    }) => {
+      const response = await apiClient.get<PaginatedResponse<UniversityApiRecord>>(
+        '/universities/admin/',
+        { params }
+      );
+      return response.data;
+    },
+    createUniversity: async (data: Partial<UniversityApiRecord>) => {
+      const response = await apiClient.post<UniversityApiRecord>(
+        '/universities/admin/',
+        data
+      );
+      return response.data;
+    },
+    updateUniversity: async (
+      slug: string,
+      data: Partial<UniversityApiRecord>
+    ) => {
+      const response = await apiClient.patch<UniversityApiRecord>(
+        `/universities/admin/${slug}/`,
+        data
+      );
+      return response.data;
+    },
+    archiveUniversity: async (slug: string) => {
+      const response = await apiClient.post<UniversityApiRecord>(
+        `/universities/admin/${slug}/archive/`,
+        {}
+      );
+      return response.data;
+    },
+    restoreUniversity: async (slug: string) => {
+      const response = await apiClient.post<UniversityApiRecord>(
+        `/universities/admin/${slug}/restore/`,
+        {}
+      );
+      return response.data;
+    },
+    destinations: async (params?: {
+      search?: string;
+      is_active?: boolean;
+      page?: number;
+    }) => {
+      const response = await apiClient.get<PaginatedResponse<DestinationApiRecord>>(
+        '/destinations/admin/',
+        { params }
+      );
+      return response.data;
+    },
+    createDestination: async (data: Partial<DestinationApiRecord>) => {
+      const response = await apiClient.post<DestinationApiRecord>(
+        '/destinations/admin/',
+        data
+      );
+      return response.data;
+    },
+    updateDestination: async (
+      slug: string,
+      data: Partial<DestinationApiRecord>
+    ) => {
+      const response = await apiClient.patch<DestinationApiRecord>(
+        `/destinations/admin/${slug}/`,
+        data
+      );
+      return response.data;
+    },
+    archiveDestination: async (slug: string) => {
+      const response = await apiClient.post<DestinationApiRecord>(
+        `/destinations/admin/${slug}/archive/`,
+        {}
+      );
+      return response.data;
+    },
+    restoreDestination: async (slug: string) => {
+      const response = await apiClient.post<DestinationApiRecord>(
+        `/destinations/admin/${slug}/restore/`,
+        {}
       );
       return response.data;
     },
@@ -1776,7 +2019,7 @@ export const api = {
       page?: number;
       ordering?: string;
     }) => {
-      const response = await apiClient.get<PaginatedResponse<OpportunityApiRecord>>(
+      const response = await apiClient.get<OpportunityFeedApiResponse>(
         '/opportunities/',
         { params }
       );

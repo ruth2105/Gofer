@@ -1,0 +1,31 @@
+[Unit]
+Description=Gofer Scholar Django API
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=gofer
+Group=gofer
+WorkingDirectory=/srv/gofer/app/backend
+EnvironmentFile=/etc/gofer-scholar/backend.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+ExecStartPre=/srv/gofer/venv/bin/python manage.py check --deploy
+ExecStart=/srv/gofer/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --timeout 120
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/gofer/media /var/lib/gofer/staticfiles
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

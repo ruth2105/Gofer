@@ -7,10 +7,21 @@ from decouple import config
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 import environ
+from pathlib import Path
 from urllib.parse import urlsplit
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
+
+MIDDLEWARE = [
+    MIDDLEWARE[0],
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    *MIDDLEWARE[1:],
+]
+STATIC_URL = '/static/'
+STATIC_ROOT = Path(config('STATIC_ROOT', default='/var/lib/gofer/staticfiles'))
+MEDIA_URL = '/media/'
+MEDIA_ROOT = Path(config('MEDIA_ROOT', default='/var/lib/gofer/media'))
 
 if (
     SECRET_KEY.startswith('django-insecure-')
@@ -106,11 +117,11 @@ if STORAGE_BACKEND not in ['LOCAL', 'S3', 'GCS', 'AZURE', 'R2']:
     )
 
 if STORAGE_BACKEND == 'LOCAL':
-    # Warn about ephemeral storage in production
+    # Local media is durable only when MEDIA_ROOT is on persistent storage.
     import warnings
     warnings.warn(
-        'Using LOCAL storage in production. Files will be lost on deployment/restart. '
-        'Configure S3, GCS, Azure, or R2 for durable storage.',
+        'Using LOCAL storage in production. Keep MEDIA_ROOT on persistent storage '
+        'and include it in backups.',
         RuntimeWarning
     )
 

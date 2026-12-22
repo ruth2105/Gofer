@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
         </form>
         <p className="mt-5 text-sm text-gray-600">
           If no message arrives, contact{' '}
-          <a className="underline" href="mailto:info@goferexam.com">Gofer Exam support</a>.
+          <a className="underline" href="mailto:info@goferexam.com">Gofer Scholar support</a>.
         </p>
         <Link href="/student/login" className="mt-5 inline-block font-semibold text-primary-700 underline">
           Return to sign in

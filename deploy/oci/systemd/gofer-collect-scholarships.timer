@@ -1,0 +1,11 @@
+[Unit]
+Description=Run due scholarship collection hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+Unit=gofer-collect-scholarships.service
+
+[Install]
+WantedBy=timers.target

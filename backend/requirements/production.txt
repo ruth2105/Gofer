@@ -3,5 +3,8 @@
 # Production server
 gunicorn==21.2.0
 
+# Static files
+whitenoise==6.12.0
+
 # Security
 django-environ==0.11.2

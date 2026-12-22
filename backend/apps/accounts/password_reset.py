@@ -31,7 +31,7 @@ def send_password_reset_email(user):
 
     try:
         message = EmailMultiAlternatives(
-            subject='Reset your GOFER EXAM password',
+            subject='Reset your Gofer Scholar password',
             body=render_to_string('accounts/password_reset.txt', context),
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=[user.email],

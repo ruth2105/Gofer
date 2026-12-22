@@ -69,6 +69,36 @@ class ScholarshipFeedCollectorTests(TestCase):
             OpportunitySource.objects.filter(is_active=True).exists()
         )
 
+    def test_registration_reuses_existing_trailing_slash_source(self):
+        source = OpportunitySource.objects.create(
+            name='Existing Chevening source',
+            organization='Chevening',
+            base_url='https://www.chevening.org/scholarships',
+            source_type='GOVERNMENT',
+            collection_method='PERMITTED_HTML',
+            collection_config={'target': 'scholarship'},
+            is_active=False,
+        )
+
+        output = StringIO()
+        call_command(
+            'register_official_scholarship_sources',
+            apply=True,
+            stdout=output,
+        )
+
+        self.assertEqual(
+            OpportunitySource.objects.filter(
+                base_url='https://www.chevening.org/scholarships'
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            OpportunitySource.objects.get(pk=source.pk).name,
+            'Existing Chevening source',
+        )
+        self.assertIn('existing; active=False', output.getvalue())
+
     @patch(
         'apps.opportunities.management.commands.collect_scholarship_sources.'
         'collect_scholarship_source'
@@ -237,6 +267,78 @@ class ScholarshipFeedCollectorTests(TestCase):
             'https://html.example.org/scholarship',
         )
         self.assertEqual(_fetch.call_count, 2)
+
+    @patch(
+        'apps.opportunities.services.scholarship_collector._fetch_https',
+        side_effect=[
+            b'',
+            (
+                b'<html><head><title>Canada-China Scholars Exchange</title>'
+                b'</head><body><h1>Canada-China Scholars Exchange Program'
+                b'</h1><p>Call for applications for the 2027-2028 academic '
+                b'year is now open. The deadline to submit an application is '
+                b'11:59 p.m. EST on January 12, 2027.</p>'
+                b'<h2>Eligibility</h2><ul><li>Canadian citizenship.</li>'
+                b'</ul></body></html>'
+            ),
+        ],
+    )
+    def test_html_open_phrase_extracts_deadline_and_eligibility(
+        self,
+        _fetch,
+    ):
+        source = self.create_source(
+            'canada-china',
+            organization=(
+                'Global Affairs Canada and China Ministry of Education'
+            ),
+            base_url=(
+                'https://www.educanada.ca/scholarships-bourses/can/'
+                'ccsep-peucc.aspx?lang=eng'
+            ),
+            source_type='GOVERNMENT',
+            collection_method='PERMITTED_HTML',
+            is_active=False,
+            collection_config={
+                'target': 'scholarship',
+                'record_mode': 'SCHOLARSHIP',
+                'html_title_contains': 'Canada-China Scholars Exchange',
+                'html_open_phrase': (
+                    'Call for applications for the 2027-2028 academic year '
+                    'is now open'
+                ),
+                'html_section_fields': {
+                    'eligibility': ['Eligibility'],
+                },
+                'eligibility_field': 'eligibility',
+                'facts': {
+                    'provider': (
+                        'Global Affairs Canada and the Ministry of Education '
+                        'of the People’s Republic of China'
+                    ),
+                    'destination': 'China',
+                    'eligible_nationalities': ['CA'],
+                    'provider_type': 'GOVERNMENT',
+                    'program_type': 'GENERAL',
+                },
+            },
+        )
+
+        run = collect_scholarship_source(source, allow_inactive=True)
+
+        record = OpportunitySourceRecord.objects.get(source=source)
+        scholarship = record.scholarship
+        self.assertEqual(run.status, 'SUCCEEDED')
+        self.assertEqual(record.verification_status, 'NEEDS_REVIEW')
+        self.assertEqual(record.normalized_deadline, date(2027, 1, 12))
+        self.assertEqual(scholarship.application_deadline, date(2027, 1, 12))
+        self.assertEqual(scholarship.status, 'OPEN')
+        self.assertEqual(scholarship.country, 'China')
+        self.assertEqual(scholarship.target_countries, ['CA'])
+        self.assertIn('Canadian citizenship.', scholarship.eligibility)
+        self.assertEqual(scholarship.application_url, '')
+        self.assertFalse(scholarship.is_published)
+        self.assertFalse(source.is_active)
 
     @patch(
         'apps.opportunities.services.scholarship_collector._fetch_https',

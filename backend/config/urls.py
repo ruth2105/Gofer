@@ -58,6 +58,6 @@ if settings.DEBUG:
     )
 
 # Customize admin site
-admin.site.site_header = "GOFER EXAM Administration"
-admin.site.site_title = "GOFER EXAM Admin"
-admin.site.index_title = "Welcome to GOFER EXAM Admin Portal"
+admin.site.site_header = "GOFER SCHOLAR Administration"
+admin.site.site_title = "GOFER SCHOLAR Admin"
+admin.site.index_title = "Welcome to GOFER SCHOLAR Admin Portal"

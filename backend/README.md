@@ -1,11 +1,11 @@
-# GOFER EXAM Backend API
+# GOFER SCHOLAR Backend API
 
-Django REST API for the GOFER EXAM platform. Exposed routes include cookie-based authentication, public catalogues, student-owned applications and profiles, consultant case review and consultation workflows, and an administrator aggregate overview. Document upload APIs are not implemented.
+Django REST API for the GOFER SCHOLAR platform. Exposed routes include cookie-based authentication, public catalogues, student-owned applications and profiles, document uploads, notifications, consultant case review and consultation workflows, and protected administrator management APIs.
 
 ## Technology Stack
 
 - **Django 5.0** - Web framework
-- **Django REST Framework 3.14** - REST API
+- **Django REST Framework 3.15.2** - REST API
 - **PostgreSQL** - Primary database
 - **Simple JWT** - Authentication
 - **drf-spectacular** - OpenAPI documentation
@@ -204,6 +204,12 @@ updates the student's tracker; it does not send an application to an institution
 - `POST /api/v1/applications/consultant/assigned/{id}/start-review/` - Move an assigned submitted application into review, with an optional student-visible note
 - The review action does not make admission decisions; administrators continue to manage final application decisions.
 
+### Administrator Application Management
+- `GET /api/v1/applications/admin/applications/` - List and search applications, with status, type, consultant, and ordering filters
+- `GET /api/v1/applications/admin/applications/{id}/` - Retrieve an application
+- `PATCH /api/v1/applications/admin/applications/{id}/` - Update its status, assigned active consultant, or internal notes
+- These endpoints require an administrator account. Status changes are added to application history and notify the student; assignments notify the consultant. Updates are recorded in the security audit log.
+
 ### Student Profiles
 - `GET /api/v1/students/me/` - Retrieve the authenticated student's profile
 - `PATCH /api/v1/students/me/` - Update the authenticated student's profile
@@ -234,8 +240,8 @@ not synchronize external calendars, send reminders, or process consultation paym
 - `GET /api/v1/scholarships/{slug}/` - Get a published scholarship
 - `GET /api/v1/scholarships/eligible-for-me/` - Get current open scholarships with personalized eligibility results (authenticated students only)
 - Filters: `country`, `type`, `level`, `status`, `is_featured`, `search`, `ordering`
-- Scholarship records are drafts by default. Publish them through Django Admin before they are visible through the public API.
-- To add a scholarship manually, use Django Admin's Scholarship form and provide its official source page. The form creates an unverified source record; verify that record in Opportunity Source Records before publishing. A submitted publish flag is intentionally ignored until source verification succeeds.
+- Scholarship records are drafts by default. Administrators can manage them through the protected admin API and dashboard before they are visible through the public API.
+- To add a scholarship manually, provide its official source page. The form creates an unverified source record; verify that record in Opportunity Source Records before publishing. A submitted publish flag is intentionally ignored until source verification succeeds.
 - Personalized matching uses structured country, degree, GPA, and field-of-study data. Missing or unconfirmed details are reported for verification; free-text eligibility descriptions are not interpreted.
 
 ### Opportunities
@@ -243,7 +249,7 @@ not synchronize external calendars, send reminders, or process consultation paym
 - `GET /api/v1/opportunities/{slug}/` - Get a published opportunity
 - `POST`, `PUT`, `PATCH`, and `DELETE` on the opportunity routes require an authenticated administrator.
 - Filters: `category`, `country`, `level`, `status`, `is_featured`, `search`, `ordering`
-- Opportunities are drafts by default. Django Admin supports manual authoring and publishing.
+- Opportunities are drafts by default. Administrators can manage them through the protected admin API and dashboard.
 - Collected source records remain private until an administrator links them to a scholarship or opportunity and verifies them. Opportunities linked to collected records cannot be published unless all linked source records are verified and available.
 - The public API excludes unpublished opportunities and any opportunity linked to an unverified, incomplete, or unavailable source record.
 
@@ -258,6 +264,24 @@ not synchronize external calendars, send reminders, or process consultation paym
 - New and edited posts are deterministically extracted into `TelegramAnnouncementDraft`. A scheduled `process_telegram_submissions` command searches Brave Web Search and saves bounded result links/snippets and field comparisons. Set `TELEGRAM_SEARCH_API_KEY` in the backend web service and the `gofer-telegram-verification` Render cron environment. The cron is configured for every 15 minutes; local processing can be run with `python manage.py process_telegram_submissions --limit 20`.
 - Search snippets are discovery evidence only; Gofer does not fetch arbitrary result pages or claim that a search result proves a listing is official. An administrator must open and compare the official provider page. Before verification, register and activate that provider domain in **Admin Dashboard → Sources & collection**. The Telegram dashboard records the admin verifier, source link, and processing/moderation history.
 - Verification, approval, and publication are separate steps. Scholarships are created in the existing Scholarship catalogue; jobs, internships, fellowships, grants, training, competitions, exchanges, conferences, volunteering, and other opportunities use the existing Opportunity catalogue. The existing verified-source rules still gate publication; Telegram does not automatically publish anything.
+
+### Scheduled background work
+
+The current Render blueprint defines three cron jobs:
+
+Each cron service uses `config.settings.production`, so it must also receive
+`GOFER_FRONTEND_URL`, `EMAIL_BACKEND`, `GOFER_EMAIL_FROM`, and a private
+`BREVO_API_KEY`; otherwise production settings reject the job before its
+management command starts. The blueprint specifies Render's Starter plan for
+these cron services; do not provision them or upgrade plans without cost
+approval.
+
+- `process_telegram_submissions --limit 20` every 15 minutes.
+- Scholarship and opportunity source collection every 6 hours. Each run idempotently registers the reviewed official source definitions as inactive, then collects only active sources whose configured interval is due. An administrator must review and activate each source; collection never verifies or publishes records automatically.
+- `publish_collected_scholarships` is a review-queue summary only. Its legacy `--apply` flag is disabled; source verification and publication must be performed by an administrator through the review workflow.
+- `maintain_opportunities` daily at 00:15 UTC to expire past-deadline listings and record expiry events.
+
+Concurrent runs for the same source are skipped and recorded as cancelled. A run still marked `RUNNING` after 30 minutes is recorded as failed before another run starts. Collection stages records for review; it does not publish them automatically. The maintenance job does not send deadline reminders.
 - The existing daily `maintain_opportunities` job also marks Telegram submissions with past extracted deadlines as `EXPIRED`, records the expiry event, and expires/unpublishes their linked catalogue records.
 - Telegram media file contents, Telegram bot confirmation messages, and public-channel reposting are not currently implemented. Channel posts and forward metadata are retained for admin review; forwarded posts and third-party links are not official verification.
 - Automated tests can mock Telegram webhook updates and Brave responses. Do not send public Telegram messages in tests. Migration `0009_telegramsubmissionevent_and_more` adds draft extraction/verification/review fields and a submission-event history table; it must be reviewed and applied through the normal approved deployment process, not manually against production.
@@ -271,13 +295,18 @@ not synchronize external calendars, send reminders, or process consultation paym
 - `GET /api/v1/destinations/` - List study destinations
 - `GET /api/v1/destinations/{slug}/` - Get destination details
 
-University and destination records are currently public by default because their models
-do not yet have publication status fields. Adding draft/published workflows requires a
-reviewed schema migration before existing records can be hidden safely.
+Public university and destination endpoints return active records only. Administrators
+can manage those catalogues in the protected admin API and dashboard; archiving changes
+the active flag rather than deleting records.
 
-Services are exposed through the public catalogue API. Document management and notifications do
-not yet have user-facing API routes. Consultant profiles are exposed only as a limited directory
-of verified consultants for student consultation requests.
+Services are exposed through the public catalogue API. Authenticated document routes
+support upload, metadata management, download, and consultant/admin verification, with
+access scoped to the owner, assigned consultants, and administrators. Notification
+routes let each user list, read, and count only their own notifications. The default
+media storage is local under `MEDIA_ROOT` (`backend/media`); production uploads require
+a persistent volume or a configured private object-storage backend. Consultant profiles
+are exposed only as a limited directory of verified consultants for student consultation
+requests.
 
 ## Authentication
 
@@ -320,17 +349,16 @@ requests must include the CSRF token returned by `GET /api/v1/auth/csrf/` in the
 - Email verification uses a random, one-use link token stored as a SHA-256 digest and expires after 60 minutes. Resend requests are rate-limited and use a generic response that does not confirm whether an account exists or whether a provider delivered the message. Password reset uses Django's one-hour, one-use reset token. Both use the configured Django email backend.
 - Production Render configuration selects `config.email_backends.brevo.BrevoEmailBackend`; production settings reject console/file/dummy email backends. Set `BREVO_API_KEY` privately and verify the configured `GOFER_EMAIL_FROM` sender/domain with Brevo. A provider accepting an email is not proof it reached an inbox.
 - Phone OTP endpoints require an authenticated account and CSRF protection: `POST /api/v1/auth/phone/send-otp/` accepts `phone_number`; `POST /api/v1/auth/phone/verify-otp/` accepts a six-digit `code`. Ethiopian mobile numbers are normalized to `+251` format. OTPs expire after five minutes, are stored using Django's password hash, are single-use, and are limited to five failed attempts. Resends have a 60-second cooldown and a three-per-hour per-account limit, with additional API throttles.
-- SMS transport uses Twilio's HTTPS Messages API. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and a supported `TWILIO_FROM_NUMBER` sender value privately after provider setup. For Ethio Telecom, use a pre-registered alphanumeric Sender ID; check current carrier/sender restrictions and prices before sending. These variables are not added to the Render blueprint or live settings here. Twilio's [Ethiopia pricing page](https://www.twilio.com/en-us/sms/pricing/et) lists outbound SMS to international numbers at USD $0.3425 per segment as of November 2026.
+- SMS transport uses SMSHub Ethiopia's HTTPS JSON API (`POST https://api.smshub.et/api/sms`) with a Bearer API key. Configure `SMSHUB_API_KEY` privately; never put the key in source control or frontend settings. Django continues to generate, hash, expire, rate-limit, and verify OTPs locally. SMSHub's `200` response means the message was queued, not confirmed delivered. Sending requires an SMSHub account with phone verification, approved KYC, and available credits; review its [API documentation](https://smshub.et/docs) and test messaging with an authorized recipient.
 - Automated email/SMS tests mock providers and never send external messages. Actual inbox/SMS delivery needs authorized, reachable test destinations and provider credentials. Provider acceptance alone is not a delivered message.
 
 #### Local provider integration testing
 
 Use the ignored `backend/.env` file for private, non-production values. Required values
-are `BREVO_API_KEY`, `GOFER_EMAIL_FROM` (a sender verified with Brevo),
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. The integration
-settings use the real Brevo backend, read Twilio configuration from the environment,
-and hardcode one in-memory SQLite database; they refuse a configured `DATABASE_URL`.
-Ordinary test settings continue to use locmem email.
+are `BREVO_API_KEY`, `GOFER_EMAIL_FROM` (a sender verified with Brevo), and
+`SMSHUB_API_KEY`. The integration settings use the real Brevo backend, read the
+SMSHub key from the environment, and hardcode one in-memory SQLite database; they
+refuse a configured `DATABASE_URL`. Ordinary test settings continue to use locmem email.
 
 From `backend` in PowerShell, check readiness without sending:
 
@@ -341,30 +369,23 @@ python manage.py provider_integration_readiness
 
 The command reports presence/format statuses only; it does not display configured
 addresses or credential values, contact either provider, or apply migrations. A
-syntactically valid sender is not proof that Brevo has verified it, and an E.164
-Twilio sender must still be enabled for the account and accepted for the destination.
+syntactically valid key does not verify SMSHub account approval, KYC, or credit balance.
 
-Only after reviewing readiness, confirming the sender registration in Twilio Console,
-and authorizing a live test, start the isolated server:
+Only after reviewing readiness, confirming SMSHub account approval and credits, and
+authorizing a live test to a recipient you control, start the isolated server:
 
 ```powershell
 $env:DJANGO_SETTINGS_MODULE = "config.settings.integration"
-python manage.py run_provider_integration_server --confirm-ethiopia-sender-registration
+python manage.py run_provider_integration_server --confirm-smshub-live-sms-test
 ```
 
 This command requires all provider settings, migrates only its in-memory SQLite
 database in the same process, and binds a single-threaded, no-reload server to
 `127.0.0.1:8000`. Its database disappears when the process exits. It never sends
-email or SMS on startup. Twilio's [Ethiopia guidance](https://www.twilio.com/en-us/guidelines/et/sms)
-states that Ethio Telecom requires a pre-registered alphanumeric Sender ID and that
-unregistered IDs are blocked there starting October 8, 2026; registration may take
-14 days. International long codes are not supported on Ethio Telecom, although they
-are supported on other Ethiopian networks. The integration therefore accepts an
-E.164 sender for other routes but readiness requires an alphanumeric sender format
-for Ethiopia. The readiness command cannot verify actual registration; the server
-requires an explicit confirmation flag after checking Twilio Console. Two-way SMS
-and SMS to landlines are unsupported. Sender and carrier compatibility must be
-confirmed before a test send.
+email or SMS on startup. The explicit confirmation flag is required because a
+phone-verification request made against this server sends a real SMS and may spend
+SMSHub credits. Confirm account approval, KYC, credits, and consent to use the test
+recipient first. No production settings or database are changed by these commands.
 
 ### Token Lifecycle
 
@@ -489,10 +510,8 @@ EMAIL_HOST_USER=your-provider-username
 EMAIL_HOST_PASSWORD=your-provider-password
 EMAIL_TIMEOUT=10
 
-# Optional Twilio SMS configuration; add values privately after setting up the account.
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_FROM_NUMBER=
+# Optional SMSHub Ethiopia SMS configuration; add the key privately.
+SMSHUB_API_KEY=
 SMS_TIMEOUT=10
 ```
 
@@ -554,7 +573,8 @@ For production deployment:
 1. Set `DJANGO_SETTINGS_MODULE=config.settings.production`
 2. Configure production environment variables
 3. Set up SSL/TLS certificates
-4. Configure static file storage (S3, etc.)
+4. Run `collectstatic`; production serves Django static assets through WhiteNoise. User
+   uploads still require persistent storage, which must be configured and verified separately.
 5. Set up email service (SendGrid, AWS SES, etc.)
 6. Enable database backups
 7. Configure logging and monitoring
@@ -588,7 +608,7 @@ logs a clear error and continues without creating an administrator.
 
 ## License
 
-Proprietary - GOFER EXAM Platform
+Proprietary - GOFER SCHOLAR Platform
 
 ## Support
 

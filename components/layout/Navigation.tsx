@@ -87,7 +87,7 @@ export const Navigation: React.FC = () => {
               "rounded-lg p-1 -ml-1 transition-opacity duration-200 hover:opacity-90",
               "focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-gold/40"
             )}
-            aria-label="Gofer Exam - Home"
+            aria-label="Gofer Scholar - Home"
           >
             <BrandLogo />
           </Link>

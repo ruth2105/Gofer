@@ -1,7 +1,7 @@
-import base64
 import json
 from datetime import timedelta
-from urllib.parse import parse_qs
+from io import BytesIO
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import check_password
@@ -13,7 +13,7 @@ from rest_framework.test import APITestCase
 
 from .models import PhoneVerificationChallenge, User
 from .phone_verification import normalize_ethiopian_mobile
-from .sms import SMSConfigurationError, SMSDeliveryError, send_twilio_sms
+from .sms import SMSConfigurationError, SMSDeliveryError, send_smshub_sms
 
 
 class EthiopianPhoneNumberTests(SimpleTestCase):
@@ -38,9 +38,7 @@ class EthiopianPhoneNumberTests(SimpleTestCase):
 
 
 @override_settings(
-    TWILIO_ACCOUNT_SID='ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-    TWILIO_AUTH_TOKEN='local-test-token',
-    TWILIO_FROM_NUMBER='+15005550006',
+    SMSHUB_API_KEY='sk_live_local-test-key',
 )
 class PhoneVerificationApiTests(APITestCase):
     def setUp(self):
@@ -61,7 +59,7 @@ class PhoneVerificationApiTests(APITestCase):
 
     @patch('apps.accounts.phone_verification.secrets.randbelow', return_value=123)
     @patch(
-        'apps.accounts.phone_verification.send_twilio_sms',
+        'apps.accounts.phone_verification.send_smshub_sms',
         return_value='SMbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     )
     def test_sends_hashed_six_digit_code_and_verifies_it_once(self, send_sms, _randbelow):
@@ -72,7 +70,10 @@ class PhoneVerificationApiTests(APITestCase):
         self.assertEqual(response.data['phone_number'], '+251912345678')
         self.assertNotIn('code', response.data)
         send_sms.assert_called_once()
-        self.assertIn('000123', send_sms.call_args.args[1])
+        message = send_sms.call_args.args[1]
+        self.assertIn('000123', message)
+        self.assertIn('Use it to verify your phone.', message)
+        self.assertIn("If you didn't request it, ignore this SMS.", message)
 
         challenge = PhoneVerificationChallenge.objects.get(user=self.user)
         self.assertNotEqual(challenge.otp_hash, '000123')
@@ -110,7 +111,7 @@ class PhoneVerificationApiTests(APITestCase):
 
     @patch('apps.accounts.phone_verification.secrets.randbelow', return_value=456)
     @patch(
-        'apps.accounts.phone_verification.send_twilio_sms',
+        'apps.accounts.phone_verification.send_smshub_sms',
         return_value='SMcccccccccccccccccccccccccccccccc',
     )
     def test_expired_code_is_rejected(self, _send_sms, _randbelow):
@@ -133,7 +134,7 @@ class PhoneVerificationApiTests(APITestCase):
     @override_settings(PHONE_OTP_MAX_ATTEMPTS=2)
     @patch('apps.accounts.phone_verification.secrets.randbelow', return_value=789)
     @patch(
-        'apps.accounts.phone_verification.send_twilio_sms',
+        'apps.accounts.phone_verification.send_smshub_sms',
         return_value='SMdddddddddddddddddddddddddddddddd',
     )
     def test_failed_attempt_limit_locks_the_challenge(self, _send_sms, _randbelow):
@@ -156,7 +157,7 @@ class PhoneVerificationApiTests(APITestCase):
     @override_settings(PHONE_OTP_MAX_SENDS_PER_HOUR=1)
     @patch('apps.accounts.phone_verification.secrets.randbelow', return_value=123)
     @patch(
-        'apps.accounts.phone_verification.send_twilio_sms',
+        'apps.accounts.phone_verification.send_smshub_sms',
         return_value='SMeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
     )
     def test_send_cooldown_and_hourly_limit(self, send_sms, _randbelow):
@@ -186,7 +187,7 @@ class PhoneVerificationApiTests(APITestCase):
 
     @patch('apps.accounts.phone_verification.secrets.randbelow', return_value=123)
     @patch(
-        'apps.accounts.phone_verification.send_twilio_sms',
+        'apps.accounts.phone_verification.send_smshub_sms',
         side_effect=SMSDeliveryError('provider detail and message code'),
     )
     def test_delivery_failure_does_not_expose_code_or_provider_details(
@@ -220,72 +221,72 @@ class PhoneVerificationApiTests(APITestCase):
         self.assertIsNone(self.user.phone_verified_at)
 
 
-class TwilioTransportTests(SimpleTestCase):
+class SMSHubTransportTests(SimpleTestCase):
     @override_settings(
-        TWILIO_ACCOUNT_SID='ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        TWILIO_AUTH_TOKEN='local-test-token',
-        TWILIO_FROM_NUMBER='+15005550006',
+        SMSHUB_API_KEY='sk_live_local-test-key',
         SMS_TIMEOUT=7,
     )
     @patch('apps.accounts.sms.urlopen')
-    def test_posts_sms_over_https_with_authenticated_credentials(self, urlopen):
+    def test_posts_sms_over_https_with_bearer_authentication(self, urlopen):
         response = urlopen.return_value.__enter__.return_value
-        response.status = 201
+        response.status = 200
         response.read.return_value = json.dumps({
-            'sid': 'SMffffffffffffffffffffffffffffffff',
-            'status': 'queued',
+            'status': 'success',
+            'data': {
+                'message_id': 'msg_9b2d4e6f8a0c1e3b5d7f',
+                'message_status': 'queued',
+            },
+            'request_id': 'req_8f3a1c09d2e4b7a1',
         }).encode('utf-8')
 
-        sid = send_twilio_sms('+251912345678', 'test SMS body')
+        message_id = send_smshub_sms('+251912345678', 'test SMS body')
 
-        self.assertEqual(sid, 'SMffffffffffffffffffffffffffffffff')
+        self.assertEqual(message_id, 'msg_9b2d4e6f8a0c1e3b5d7f')
         request = urlopen.call_args.args[0]
-        self.assertTrue(request.full_url.startswith('https://api.twilio.com/'))
+        self.assertEqual(request.full_url, 'https://api.smshub.et/api/sms')
         self.assertEqual(urlopen.call_args.kwargs['timeout'], 7)
         self.assertEqual(
             request.get_header('Authorization'),
-            'Basic ' + base64.b64encode(
-                b'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:local-test-token'
-            ).decode('ascii'),
+            'Bearer sk_live_local-test-key',
         )
         self.assertEqual(
-            parse_qs(request.data.decode('utf-8')),
-            {
-                'To': ['+251912345678'],
-                'From': ['+15005550006'],
-                'Body': ['test SMS body'],
-            },
+            json.loads(request.data.decode('utf-8')),
+            {'msisdn': '+251912345678', 'text': 'test SMS body'},
         )
 
-    @override_settings(
-        TWILIO_ACCOUNT_SID='ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        TWILIO_AUTH_TOKEN='local-test-token',
-        TWILIO_FROM_NUMBER='GOFER EXAM',
-    )
+    @override_settings(SMSHUB_API_KEY='sk_live_local-test-key')
     @patch('apps.accounts.sms.urlopen')
-    def test_accepts_alphanumeric_sender_id_for_registered_routes(self, urlopen):
-        response = urlopen.return_value.__enter__.return_value
-        response.status = 201
-        response.read.return_value = json.dumps({
-            'sid': 'SMffffffffffffffffffffffffffffffff',
-            'status': 'queued',
-        }).encode('utf-8')
-
-        send_twilio_sms('+251912345678', 'test SMS body')
-
-        request = urlopen.call_args.args[0]
-        self.assertEqual(
-            parse_qs(request.data.decode('utf-8'))['From'],
-            ['GOFER EXAM'],
+    def test_provider_http_error_is_sanitized(self, urlopen):
+        urlopen.side_effect = HTTPError(
+            'https://api.smshub.et/api/sms',
+            401,
+            'Unauthorized',
+            hdrs=None,
+            fp=BytesIO(b'{"error_type":"invalid_api_key","message":"secret detail"}'),
         )
 
+        with self.assertRaises(SMSDeliveryError) as raised:
+            send_smshub_sms('+251912345678', 'test SMS body')
+        self.assertNotIn('secret detail', str(raised.exception))
+
     @override_settings(
-        TWILIO_ACCOUNT_SID='',
-        TWILIO_AUTH_TOKEN='',
-        TWILIO_FROM_NUMBER='',
+        SMSHUB_API_KEY='',
     )
     @patch('apps.accounts.sms.urlopen')
     def test_missing_credentials_fail_without_network_request(self, urlopen):
         with self.assertRaises(SMSConfigurationError):
-            send_twilio_sms('+251912345678', 'test')
+            send_smshub_sms('+251912345678', 'test')
         urlopen.assert_not_called()
+
+    @override_settings(SMSHUB_API_KEY='sk_live_local-test-key')
+    @patch('apps.accounts.sms.urlopen')
+    def test_unexpected_success_response_is_rejected(self, urlopen):
+        response = urlopen.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({
+            'status': 'success',
+            'data': {'message_status': 'queued'},
+        }).encode('utf-8')
+
+        with self.assertRaises(SMSDeliveryError):
+            send_smshub_sms('+251912345678', 'test SMS body')

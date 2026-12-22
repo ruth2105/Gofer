@@ -147,10 +147,13 @@ class Command(BaseCommand):
                 definition['name']
                 for definition in OFFICIAL_SCHOLARSHIP_SOURCES
                 if (
-                    definition['base_url'] not in existing_sources
-                    or existing_sources[definition['base_url']].last_success_at is None
-                    or existing_sources[definition['base_url']].reliability_status
-                    != 'HEALTHY'
+                    normalize_url(definition['base_url']) not in existing_sources
+                    or existing_sources[
+                        normalize_url(definition['base_url'])
+                    ].last_success_at is None
+                    or existing_sources[
+                        normalize_url(definition['base_url'])
+                    ].reliability_status != 'HEALTHY'
                 )
             ]
             if unverified:
@@ -198,7 +201,8 @@ class Command(BaseCommand):
                 config['html_open_phrase'] = definition['html_open_phrase']
             action = 'listed'
             if options['apply']:
-                source = existing_sources.get(definition['base_url'])
+                source_key = normalize_url(definition['base_url'])
+                source = existing_sources.get(source_key)
                 if source is None:
                     source = OpportunitySource.objects.create(
                         name=definition['name'],
@@ -214,7 +218,7 @@ class Command(BaseCommand):
                         is_active=False,
                         reliability_status='UNKNOWN',
                     )
-                    existing_sources[definition['base_url']] = source
+                    existing_sources[source_key] = source
                     action = f'created inactive; id={source.pk}'
                 elif options['activate']:
                     source.is_active = True

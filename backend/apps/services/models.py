@@ -4,6 +4,7 @@ Consultant services offered to students.
 """
 
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.core.validators import MinValueValidator
 from django.utils.text import slugify
@@ -41,7 +42,7 @@ class Service(models.Model):
     price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        validators=[MinValueValidator(0)]
+        validators=[MinValueValidator(Decimal('0'))]
     )
     currency = models.CharField(max_length=3, default='USD')
     

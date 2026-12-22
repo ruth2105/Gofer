@@ -74,7 +74,7 @@ export default function ServicesPage() {
           <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-brand-gold">Student support</p>
           <h1 className="mb-4 text-4xl font-bold md:text-5xl">Services</h1>
           <p className="mx-auto max-w-2xl text-xl text-gray-200">
-            Explore currently published support services from Gofer Exam.
+            Explore currently published support services from Gofer Scholar.
           </p>
         </div>
       </section>
@@ -138,7 +138,7 @@ export default function ServicesPage() {
               variant="empty"
               title={services.length === 0 ? 'No services are published yet' : 'No services match your search'}
               description={services.length === 0
-                ? 'The service catalogue is connected, but no current offerings are available. Contact Gofer Exam to ask what is currently offered.'
+                ? 'The service catalogue is connected, but no current offerings are available. Contact Gofer Scholar to ask what is currently offered.'
                 : 'Try a different service name, category, or keyword.'}
             />
           ) : (

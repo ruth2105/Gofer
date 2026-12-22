@@ -69,7 +69,7 @@ export default function UniversitiesPage() {
           <GraduationCap className="mx-auto mb-4 text-brand-gold" size={48} aria-hidden="true" />
           <h1 className="mb-4 text-4xl font-bold md:text-5xl">University Directory</h1>
           <p className="mx-auto max-w-2xl text-xl text-gray-200">
-            Browse university records maintained by Gofer Exam.
+            Browse university records maintained by Gofer Scholar.
           </p>
         </div>
       </section>
@@ -110,7 +110,7 @@ export default function UniversitiesPage() {
                   Try Again
                 </Button>
                 <Link href="/contact">
-                  <Button variant="outline">Contact Gofer Exam</Button>
+                  <Button variant="outline">Contact Gofer Scholar</Button>
                 </Link>
               </div>
             </div>

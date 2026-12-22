@@ -3,11 +3,5 @@
   "outputDirectory": ".next",
   "devCommand": "npm run dev",
   "installCommand": "npm install",
-  "framework": "nextjs",
-  "rewrites": [
-    {
-      "source": "/api/v1/:path*",
-      "destination": "https://gofere-api-ruth2105.onrender.com/api/v1/:path*"
-    }
-  ]
+  "framework": "nextjs"
 }

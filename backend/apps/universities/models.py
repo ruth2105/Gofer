@@ -4,6 +4,7 @@ Based on Phase 1 demo data structure with 12 fields.
 """
 
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils.text import slugify
@@ -82,7 +83,10 @@ class University(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        validators=[
+            MinValueValidator(Decimal('0')),
+            MaxValueValidator(Decimal('100')),
+        ],
         help_text='Acceptance rate percentage'
     )
     
@@ -102,14 +106,14 @@ class University(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
         help_text='Annual tuition fee in USD'
     )
     application_fee = models.DecimalField(
         max_digits=8,
         decimal_places=2,
         default=0.00,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal('0'))],
         help_text='Application fee in USD'
     )
     
@@ -123,7 +127,10 @@ class University(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(0.0), MaxValueValidator(4.0)]
+        validators=[
+            MinValueValidator(Decimal('0.0')),
+            MaxValueValidator(Decimal('4.0')),
+        ]
     )
     
     # Contact & Links
@@ -133,6 +140,7 @@ class University(models.Model):
     
     # Features & Status
     is_featured = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
     is_partner = models.BooleanField(
         default=False,
         help_text='Partner university with direct admission support'

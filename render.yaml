@@ -44,6 +44,8 @@ services:
         value: config.email_backends.brevo.BrevoEmailBackend
       - key: GOFER_EMAIL_FROM
         value: noreply@goferexam.com
+      - key: SMSHUB_API_KEY
+        sync: false
       # REQUIRED: Add this secret via Render Dashboard -> Environment tab
       # - key: BREVO_API_KEY
       #   sync: false
@@ -103,6 +105,14 @@ services:
         sync: false
       - key: ALLOWED_HOSTS
         value: gofere-api-ruth2105.onrender.com
+      - key: GOFER_FRONTEND_URL
+        value: https://gofergxam.vercel.app
+      - key: EMAIL_BACKEND
+        value: config.email_backends.brevo.BrevoEmailBackend
+      - key: GOFER_EMAIL_FROM
+        value: noreply@goferexam.com
+      - key: BREVO_API_KEY
+        sync: false
       - key: TELEGRAM_SEARCH_API_KEY
         sync: false
 
@@ -113,7 +123,11 @@ services:
     plan: starter
     rootDir: backend
     buildCommand: pip install -r requirements/production.txt
-    startCommand: python manage.py collect_scholarship_sources --due-only && python manage.py collect_opportunity_sources --due-only
+    startCommand: >-
+      python manage.py register_official_scholarship_sources --apply &&
+      python manage.py register_official_opportunity_sources --apply &&
+      python manage.py collect_scholarship_sources --due-only &&
+      python manage.py collect_opportunity_sources --due-only
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
@@ -125,6 +139,14 @@ services:
         sync: false
       - key: ALLOWED_HOSTS
         value: gofere-api-ruth2105.onrender.com
+      - key: GOFER_FRONTEND_URL
+        value: https://gofergxam.vercel.app
+      - key: EMAIL_BACKEND
+        value: config.email_backends.brevo.BrevoEmailBackend
+      - key: GOFER_EMAIL_FROM
+        value: noreply@goferexam.com
+      - key: BREVO_API_KEY
+        sync: false
 
   - type: cron
     name: gofer-opportunity-maintenance
@@ -145,3 +167,11 @@ services:
         sync: false
       - key: ALLOWED_HOSTS
         value: gofere-api-ruth2105.onrender.com
+      - key: GOFER_FRONTEND_URL
+        value: https://gofergxam.vercel.app
+      - key: EMAIL_BACKEND
+        value: config.email_backends.brevo.BrevoEmailBackend
+      - key: GOFER_EMAIL_FROM
+        value: noreply@goferexam.com
+      - key: BREVO_API_KEY
+        sync: false

@@ -5,27 +5,43 @@ Views for Scholarship model.
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import connection
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from django_filters import rest_framework as django_filters
 from rest_framework import viewsets, filters, permissions, status
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 
+from apps.accounts.audit import record_security_event
 from apps.common.models import Country
+from apps.common.permissions import IsAdminUser
 from apps.opportunities.models import OpportunitySourceRecord
 from apps.students.views import get_student_profile
 from .models import Scholarship
-from .serializers import ScholarshipListSerializer, ScholarshipDetailSerializer
+from .serializers import (
+    AdminScholarshipSerializer,
+    ScholarshipDetailSerializer,
+    ScholarshipEvidenceReplacementSerializer,
+    ScholarshipListSerializer,
+)
 from .services.matching import (
     evaluate_scholarship,
     get_current_scholarships,
     get_public_scholarships,
+)
+from .services.manual_source import (
+    SCHOLARSHIP_EVIDENCE_FIELDS,
+    create_manual_scholarship_source_record,
+    replace_manual_scholarship_source_record,
+    scholarship_evidence_snapshot,
 )
 
 
@@ -405,6 +421,247 @@ class ScholarshipViewSet(viewsets.ReadOnlyModelViewSet):
                 )
         
         return super().list(request, *args, **kwargs)
+
+
+class AdminScholarshipViewSet(viewsets.ModelViewSet):
+    """Protected scholarship management with source-evidence publication gates."""
+
+    serializer_class = AdminScholarshipSerializer
+    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    filter_backends = (
+        DjangoFilterBackend,
+        filters.SearchFilter,
+        filters.OrderingFilter,
+    )
+    filterset_fields = (
+        'country',
+        'type',
+        'level',
+        'program_type',
+        'provider_type',
+        'funding_type',
+        'status',
+        'is_published',
+        'is_featured',
+    )
+    search_fields = ('name', 'provider', 'country', 'description')
+    ordering_fields = ('application_deadline', 'created_at', 'view_count')
+    ordering = ('application_deadline', '-created_at')
+    lookup_field = 'slug'
+    http_method_names = ('get', 'post', 'patch', 'put', 'head', 'options')
+
+    def get_queryset(self):
+        return Scholarship.objects.select_related(
+            'country_reference',
+        ).prefetch_related(
+            'source_records__source',
+            'source_records__verified_by',
+        )
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        source_url = serializer.validated_data['source_url']
+        scholarship = serializer.save()
+        _, error = create_manual_scholarship_source_record(
+            scholarship,
+            source_url,
+        )
+        if error:
+            raise ValidationError({'source_url': error})
+
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_CREATED',
+            actor=self.request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'name': scholarship.name,
+                'status': scholarship.status,
+                'is_published': scholarship.is_published,
+            },
+        )
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        previous_facts = scholarship_evidence_snapshot(instance)
+        changed_evidence_fields = [
+            field
+            for field in SCHOLARSHIP_EVIDENCE_FIELDS
+            if field in serializer.validated_data
+            and getattr(instance, field) != serializer.validated_data[field]
+        ]
+        invalidated_records = []
+        if changed_evidence_fields:
+            if instance.is_published:
+                instance.is_published = False
+                instance.save(update_fields=('is_published', 'updated_at'))
+
+            records = instance.source_records.select_for_update().filter(
+                verification_status='VERIFIED',
+            )
+            for record in records:
+                invalidated_records.append({
+                    'id': str(record.pk),
+                    'official_source_url': record.official_source_url,
+                    'official_application_url': record.official_application_url,
+                    'verification_status': record.verification_status,
+                    'verified_at': (
+                        record.verified_at.isoformat()
+                        if record.verified_at
+                        else None
+                    ),
+                    'verified_by_id': (
+                        str(record.verified_by_id)
+                        if record.verified_by_id
+                        else None
+                    ),
+                })
+                record.verification_status = 'NEEDS_REVIEW'
+                record.verified_at = None
+                record.verified_by = None
+                record.save()
+
+        try:
+            scholarship = serializer.save()
+        except DjangoValidationError as error:
+            detail = error.message_dict if hasattr(error, 'message_dict') else error.messages
+            raise ValidationError(detail) from error
+
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_UPDATED',
+            actor=self.request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'name': scholarship.name,
+                'changed_fields': sorted(serializer.validated_data.keys()),
+                'evidence_invalidated': bool(changed_evidence_fields),
+                'evidence_changed_fields': changed_evidence_fields,
+                'previous_evidence_facts': previous_facts if changed_evidence_fields else {},
+                'current_evidence_facts': (
+                    scholarship_evidence_snapshot(scholarship)
+                    if changed_evidence_fields
+                    else {}
+                ),
+                'invalidated_source_records': invalidated_records,
+            },
+        )
+
+    @action(detail=True, methods=('post',), url_path='replace-evidence')
+    @transaction.atomic
+    def replace_evidence(self, request, slug=None):
+        scholarship = Scholarship.objects.select_for_update().get(
+            pk=self.get_object().pk,
+        )
+        serializer = ScholarshipEvidenceReplacementSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        source_url = serializer.validated_data['source_url']
+
+        if scholarship.is_published:
+            scholarship.is_published = False
+            scholarship.save(update_fields=('is_published', 'updated_at'))
+
+        record, before, error = replace_manual_scholarship_source_record(
+            scholarship,
+            source_url,
+        )
+        if error:
+            raise ValidationError({'source_url': error})
+
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_EVIDENCE_REPLACED',
+            actor=request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'source_record_id': str(record.pk),
+                'before': before or {},
+                'after': {
+                    'source_id': str(record.source_id),
+                    'official_source_url': record.official_source_url,
+                    'official_application_url': record.official_application_url,
+                    'source_payload': record.source_payload,
+                    'content_hash': record.content_hash,
+                    'verification_status': record.verification_status,
+                },
+            },
+        )
+        return Response(self.get_serializer(scholarship).data)
+
+    @action(detail=True, methods=('post',))
+    @transaction.atomic
+    def publish(self, request, slug=None):
+        scholarship = self.get_object()
+        scholarship.is_published = True
+        try:
+            scholarship.save(
+                update_fields=('is_published', 'published_at', 'updated_at'),
+            )
+        except DjangoValidationError as error:
+            detail = error.message_dict if hasattr(error, 'message_dict') else error.messages
+            raise ValidationError(detail) from error
+
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_PUBLISHED',
+            actor=request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'name': scholarship.name,
+            },
+        )
+        return Response(self.get_serializer(scholarship).data)
+
+    @action(detail=True, methods=('post',))
+    @transaction.atomic
+    def reject(self, request, slug=None):
+        scholarship = self.get_object()
+        scholarship.is_published = False
+        scholarship.status = 'CLOSED'
+        scholarship.save(update_fields=('is_published', 'status', 'updated_at'))
+
+        source_records = scholarship.source_records.select_related(
+            'source',
+            'verified_by',
+        ).exclude(verification_status='REJECTED')
+        rejected_records = 0
+        for record in source_records:
+            record.verification_status = 'REJECTED'
+            record.verified_at = None
+            record.verified_by = None
+            record.save()
+            rejected_records += 1
+
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_REJECTED',
+            actor=request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'name': scholarship.name,
+                'source_records_rejected': rejected_records,
+            },
+        )
+        return Response(self.get_serializer(scholarship).data)
+
+    @action(detail=True, methods=('post',))
+    @transaction.atomic
+    def archive(self, request, slug=None):
+        scholarship = self.get_object()
+        scholarship.is_published = False
+        scholarship.status = 'ARCHIVED'
+        scholarship.save(update_fields=('is_published', 'status', 'updated_at'))
+        record_security_event(
+            'ADMIN_SCHOLARSHIP_ARCHIVED',
+            actor=request.user,
+            details={
+                'object_type': 'scholarship',
+                'object_id': str(scholarship.pk),
+                'name': scholarship.name,
+            },
+        )
+        return Response(self.get_serializer(scholarship).data)
 
 
 class LocalScholarshipSourcePreviewView(APIView):

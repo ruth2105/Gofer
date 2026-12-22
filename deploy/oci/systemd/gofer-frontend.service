@@ -1,0 +1,29 @@
+[Unit]
+Description=Gofer Scholar Next.js frontend
+After=network-online.target gofer-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gofer
+Group=gofer
+WorkingDirectory=/srv/gofer/app
+EnvironmentFile=/etc/gofer-scholar/frontend.env
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3000
+ExecStart=/usr/bin/npm run start -- --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/srv/gofer/app/.next/cache
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

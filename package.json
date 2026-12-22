@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:auth-routes": "node --test lib/auth/access.test.mjs"
+    "test:auth-routes": "node --test lib/auth/access.test.mjs",
+    "test:api-errors": "node --test lib/api/error-message.test.mjs",
+    "test:api-routes": "node --test app/api/v1/scholarships/admin/route.test.mjs app/api/v1/opportunities/route.test.mjs lib/api/client.test.mjs"
   },
   "dependencies": {
     "axios": "^1.21.0",

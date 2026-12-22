@@ -64,7 +64,7 @@ class DocumentSerializer(serializers.ModelSerializer):
         
         # Validate application ownership if linking to application
         if 'application' in attrs and attrs['application']:
-            if attrs['application'].student.user != user and not user.is_admin:
+            if attrs['application'].student != user and not user.is_admin:
                 raise PermissionDenied('You can only link documents to your own applications.')
         
         # Validate consultation ownership if linking to consultation

@@ -419,7 +419,7 @@ export default function ScholarshipsPage() {
             Need Help with Scholarship Applications?
           </h2>
           <p className="text-lg text-gray-200 mb-6">
-            Gofer Exam may offer application guidance. Confirm the current consultation scope and fees before engaging a service.
+            Gofer Scholar may offer application guidance. Confirm the current consultation scope and fees before engaging a service.
           </p>
           <Link href="/contact">
             <Button variant="secondary" size="lg">

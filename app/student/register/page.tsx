@@ -121,7 +121,7 @@ export default function StudentRegisterPage() {
               <CardDescription>
                 {registrationEmail
                   ? `A verification link is needed before you can sign in. Check ${registrationEmail}.`
-                  : 'Join Gofer Exam and start your study abroad journey'}
+                  : 'Join Gofer Scholar and start your study abroad journey'}
               </CardDescription>
             </CardHeader>
             <CardContent>

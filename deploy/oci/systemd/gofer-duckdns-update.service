@@ -1,0 +1,21 @@
+[Unit]
+Description=Update the Gofer Scholar DuckDNS record
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=gofer
+Group=gofer
+WorkingDirectory=/srv/gofer/app
+EnvironmentFile=/etc/gofer-scholar/duckdns.env
+ExecStart=/srv/gofer/venv/bin/python /srv/gofer/app/deploy/oci/scripts/update-duckdns.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

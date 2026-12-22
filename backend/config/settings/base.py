@@ -228,8 +228,8 @@ PASSWORD_RESET_TIMEOUT = 60 * 60
 
 # DRF Spectacular (OpenAPI documentation)
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'GOFER EXAM API',
-    'DESCRIPTION': 'REST API foundation for GOFER EXAM study-abroad information and consultancy services',
+    'TITLE': 'GOFER SCHOLAR API',
+    'DESCRIPTION': 'REST API foundation for GOFER SCHOLAR study-abroad information and consultancy services',
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
     'SCHEMA_PATH_PREFIX': '/api/v1/',
@@ -251,9 +251,7 @@ EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 EMAIL_TIMEOUT = config('EMAIL_TIMEOUT', default=10, cast=int)
 BREVO_API_KEY = config('BREVO_API_KEY', default='')
 DEFAULT_FROM_EMAIL = config('GOFER_EMAIL_FROM', default='webmaster@localhost')
-TWILIO_ACCOUNT_SID = config('TWILIO_ACCOUNT_SID', default='')
-TWILIO_AUTH_TOKEN = config('TWILIO_AUTH_TOKEN', default='')
-TWILIO_FROM_NUMBER = config('TWILIO_FROM_NUMBER', default='')
+SMSHUB_API_KEY = config('SMSHUB_API_KEY', default='')
 SMS_TIMEOUT = config('SMS_TIMEOUT', default=10, cast=int)
 GOFER_FRONTEND_URL = config(
     'GOFER_FRONTEND_URL',

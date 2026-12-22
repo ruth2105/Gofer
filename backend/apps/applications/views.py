@@ -3,7 +3,8 @@ import csv
 from django.http import HttpResponse
 from django.utils import timezone
 from django.db.models import Count, Q
-from rest_framework import mixins, permissions, status, viewsets
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.views import APIView
@@ -35,6 +36,7 @@ from apps.services.models import Service
 from apps.universities.models import University
 from .models import Application, SavedOpportunity
 from .serializers import (
+    AdminApplicationSerializer,
     ApplicationSerializer,
     ConsultantApplicationSerializer,
     SavedOpportunitySerializer,
@@ -226,6 +228,125 @@ class AdminReportCsvView(APIView):
                 f"records={row['record_count']}; verified={row['verified_record_count']}; runs={row['run_count']}",
             )
         return response
+
+
+class AdminApplicationViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = AdminApplicationSerializer
+    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    http_method_names = ['get', 'patch', 'head', 'options']
+    filter_backends = (
+        DjangoFilterBackend,
+        filters.SearchFilter,
+        filters.OrderingFilter,
+    )
+    filterset_fields = ('status', 'application_type', 'consultant')
+    search_fields = (
+        'student__first_name',
+        'student__last_name',
+        'student__email',
+        'university__name',
+        'scholarship__name',
+        'program_name',
+    )
+    ordering_fields = ('created_at', 'updated_at', 'deadline_date', 'status')
+    ordering = ('-updated_at',)
+
+    def get_queryset(self):
+        return Application.objects.select_related(
+            'student',
+            'consultant',
+            'university',
+            'scholarship',
+        ).all()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        application = Application.objects.select_for_update().get(
+            pk=serializer.instance.pk,
+        )
+        serializer.instance = application
+        before = {
+            'status': application.status,
+            'consultant_id': str(application.consultant_id) if application.consultant_id else None,
+            'admin_notes': application.admin_notes,
+        }
+        updated = serializer.save()
+        status_changed = before['status'] != updated.status
+        consultant_changed = before['consultant_id'] != (
+            str(updated.consultant_id) if updated.consultant_id else None
+        )
+
+        if status_changed:
+            updates = updated.status_updates
+            if not isinstance(updates, list):
+                raise ValidationError({'status_updates': 'Application history is invalid.'})
+            updates.append({
+                'status': updated.status,
+                'note': 'Status updated by an administrator.',
+                'timestamp': timezone.now().isoformat(),
+            })
+            updated.status_updates = updates
+            updated.decision_date = (
+                timezone.localdate()
+                if updated.status in ('ACCEPTED', 'REJECTED', 'WAITLISTED')
+                else None
+            )
+            updated.save(update_fields=('status_updates', 'decision_date', 'updated_at'))
+            Notification.create_notification(
+                user=updated.student,
+                type='APPLICATION',
+                title='Application status updated',
+                message=(
+                    f'Your application status is now '
+                    f'{updated.get_status_display().lower()}.'
+                ),
+                action_url='/student/applications',
+                action_text='View application',
+                application=updated,
+            )
+
+        if consultant_changed and updated.consultant_id:
+            Notification.create_notification(
+                user=updated.consultant,
+                type='APPLICATION',
+                title='Application assigned',
+                message='A student application has been assigned to you for review.',
+                action_url='/consultant',
+                action_text='View assigned applications',
+                application=updated,
+            )
+
+        after = {
+            'status': updated.status,
+            'consultant_id': str(updated.consultant_id) if updated.consultant_id else None,
+            'admin_notes_changed': before['admin_notes'] != updated.admin_notes,
+        }
+        if (
+            before['status'] != after['status']
+            or before['consultant_id'] != after['consultant_id']
+            or after['admin_notes_changed']
+        ):
+            from apps.accounts.audit import record_security_event
+
+            record_security_event(
+                'ADMIN_APPLICATION_UPDATED',
+                actor=self.request.user,
+                target=updated.student,
+                details={
+                    'object_type': 'application',
+                    'object_id': str(updated.pk),
+                    'before': {
+                        'status': before['status'],
+                        'consultant_id': before['consultant_id'],
+                    },
+                    'after': after,
+                },
+            )
 
 
 def _safe_csv_cell(value):

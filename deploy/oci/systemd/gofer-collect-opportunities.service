@@ -1,0 +1,21 @@
+[Unit]
+Description=Collect due general opportunity sources
+After=network-online.target postgresql.service gofer-backend.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=gofer
+Group=gofer
+WorkingDirectory=/srv/gofer/app/backend
+EnvironmentFile=/etc/gofer-scholar/backend.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+ExecStart=/srv/gofer/venv/bin/python manage.py collect_opportunity_sources --due-only
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gofer/media
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

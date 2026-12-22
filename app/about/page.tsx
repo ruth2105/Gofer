@@ -21,14 +21,14 @@ const focusAreas = [
 export default function AboutPage() {
   return (
     <PublicPageShell
-      title="About Gofer Exam"
+      title="About Gofer Scholar"
       description="Learn. Prepare. Apply. Achieve."
     >
       <article className="space-y-8 rounded-xl bg-white p-6 shadow-sm sm:p-8">
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold text-gray-900">Guidance for your study-abroad journey</h2>
           <p className="leading-7 text-gray-700">
-            Gofer Exam provides educational information and consultancy support for students
+            Gofer Scholar provides educational information and consultancy support for students
             exploring international study. The website brings together scholarship discovery, study
             destination information, English exam preparation guidance, and application support.
           </p>
@@ -55,7 +55,7 @@ export default function AboutPage() {
             deadlines with official sources before applying.
           </p>
           <p>
-            Gofer Exam is based in Addis Ababa, Ethiopia. For questions about the services or
+            Gofer Scholar is based in Addis Ababa, Ethiopia. For questions about the services or
             website, please use the contact options on our <a className="font-semibold underline" href="/contact">contact page</a>.
           </p>
         </section>

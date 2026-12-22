@@ -52,7 +52,7 @@ class EmailVerificationFlowTest(TestCase):
         # Step 3: Check verification email
         self.assertEqual(len(mail.outbox), 1, "No verification email sent")
         email = mail.outbox[0]
-        self.assertEqual(email.subject, 'Verify your GOFER EXAM email')
+        self.assertEqual(email.subject, 'Verify your Gofer Scholar email')
         self.assertEqual(email.to, [user.email])
         
         # Extract token

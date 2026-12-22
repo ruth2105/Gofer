@@ -261,6 +261,21 @@ export function AdminOpportunityPanel() {
     }
   };
 
+  const archiveOpportunity = async (item: OpportunityApiRecord) => {
+    setLoading(true);
+    setNotice('');
+    setError('');
+    try {
+      await api.admin.archiveOpportunity(item.slug);
+      setNotice('Opportunity archived.');
+      setRetry((value) => value + 1);
+    } catch (requestError: unknown) {
+      setError(getApiErrorMessage(requestError, 'Opportunity could not be archived.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const moderate = async (
     record: AdminOpportunitySourceRecordApiRecord,
     action: 'verify' | 'reject' | 'needs-review'
@@ -385,7 +400,7 @@ export function AdminOpportunityPanel() {
                       <td className="py-4">
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" variant="outline" onClick={() => edit(item)}>Edit</Button>
-                          {!item.is_published && (
+                          {!item.is_published && item.status !== 'ARCHIVED' && (
                             <Button size="sm" onClick={() => void updateStatus(item, { is_published: true }, 'Opportunity published.')}>Publish</Button>
                           )}
                           {item.is_published && (
@@ -393,6 +408,9 @@ export function AdminOpportunityPanel() {
                           )}
                           {item.status !== 'CLOSED' && (
                             <Button size="sm" variant="outline" onClick={() => void updateStatus(item, { is_published: false, status: 'CLOSED' }, 'Opportunity closed and unpublished.')}>Close</Button>
+                          )}
+                          {item.status !== 'ARCHIVED' && (
+                            <Button size="sm" variant="outline" onClick={() => void archiveOpportunity(item)}>Archive</Button>
                           )}
                         </div>
                       </td>
@@ -424,7 +442,7 @@ export function AdminOpportunityPanel() {
           <label className="text-sm font-medium text-gray-700 md:col-span-2">Short description<input maxLength={500} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.short_description} onChange={(event) => updateDraft('short_description', event.target.value)} /></label>
           <label className="text-sm font-medium text-gray-700 md:col-span-2">Description<textarea required rows={4} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.description} onChange={(event) => updateDraft('description', event.target.value)} /></label>
           <label className="text-sm font-medium text-gray-700">Application deadline<input type="date" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.application_deadline} onChange={(event) => updateDraft('application_deadline', event.target.value)} /></label>
-          <label className="text-sm font-medium text-gray-700">Status<select className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.status} onChange={(event) => updateDraft('status', event.target.value as OpportunityDraft['status'])}>{(['UPCOMING', 'OPEN', 'CLOSED', 'EXPIRED'] as const).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="text-sm font-medium text-gray-700">Status<select className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.status} onChange={(event) => updateDraft('status', event.target.value as OpportunityDraft['status'])}>{(['UPCOMING', 'OPEN', 'CLOSED', 'EXPIRED', 'ARCHIVED'] as const).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
           <label className="text-sm font-medium text-gray-700">Application URL<input type="url" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.application_url} onChange={(event) => updateDraft('application_url', event.target.value)} /></label>
           <label className="text-sm font-medium text-gray-700">Official website<input type="url" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.official_website} onChange={(event) => updateDraft('official_website', event.target.value)} /></label>
           <label className="text-sm font-medium text-gray-700">Eligibility details (one per line)<textarea rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" value={draft.eligibility} onChange={(event) => updateDraft('eligibility', event.target.value)} /></label>

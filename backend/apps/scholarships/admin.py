@@ -3,23 +3,14 @@
 Admin configuration for Scholarship model.
 """
 
-import hashlib
-import json
-from urllib.parse import urlsplit, urlunsplit
-
 from django.contrib import admin
 from django.contrib import messages
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.opportunities.models import (
-    CollectionRun,
-    OpportunitySource,
-    OpportunitySourceRecord,
-)
-
 from .models import Scholarship
+from .services.manual_source import create_manual_scholarship_source_record
 
 
 class ScholarshipAdminForm(forms.ModelForm):
@@ -222,74 +213,18 @@ class ScholarshipAdmin(admin.ModelAdmin):
             self._create_manual_source_record(request, obj, source_url)
 
     def _create_manual_source_record(self, request, scholarship, source_url):
-        parts = urlsplit(source_url)
-        source_base_url = urlunsplit(
-            (parts.scheme, parts.netloc, '/', '', ''),
+        _, error = create_manual_scholarship_source_record(
+            scholarship,
+            source_url,
         )
-        source, _ = OpportunitySource.objects.get_or_create(
-            base_url=source_base_url,
-            defaults={
-                'name': scholarship.provider[:200],
-                'organization': scholarship.provider[:200],
-                'source_type': 'OFFICIAL_PROVIDER',
-                'collection_method': 'PERMITTED_HTML',
-                'is_active': True,
-            },
-        )
-        if not source.is_active:
+        if error:
             self.message_user(
                 request,
-                'The official source is inactive. Activate it in Opportunity '
-                'Sources before verifying this scholarship.',
+                error,
                 level=messages.ERROR,
             )
             return
 
-        now = timezone.now()
-        run = CollectionRun.objects.create(
-            source=source,
-            status='SUCCEEDED',
-            started_at=now,
-            finished_at=now,
-            records_seen=1,
-            records_created=1,
-            collector_version='manual-admin-entry',
-        )
-        source_record_key = f'manual-scholarship-{scholarship.pk}'
-        fingerprint = hashlib.sha256(
-            f'{source.pk}:{source_record_key}'.encode('utf-8'),
-        ).hexdigest()
-        payload = {
-            'record_kind': 'SCHOLARSHIP',
-            'intake_method': 'MANUAL_ADMIN',
-            'scholarship_id': str(scholarship.pk),
-            'official_source_url': source_url,
-            'official_application_url': scholarship.application_url,
-            'application_deadline': (
-                scholarship.application_deadline.isoformat()
-                if scholarship.application_deadline
-                else None
-            ),
-        }
-        content_hash = hashlib.sha256(
-            json.dumps(payload, sort_keys=True).encode('utf-8'),
-        ).hexdigest()
-        OpportunitySourceRecord.objects.create(
-            source=source,
-            collection_run=run,
-            scholarship=scholarship,
-            source_record_key=source_record_key,
-            official_source_url=source_url,
-            official_application_url=scholarship.application_url,
-            source_title=scholarship.name,
-            normalized_title=scholarship.name.casefold(),
-            normalized_organization=scholarship.provider.casefold(),
-            normalized_deadline=scholarship.application_deadline,
-            source_payload=payload,
-            content_hash=content_hash,
-            identity_fingerprint=fingerprint,
-            verification_status='NEEDS_REVIEW',
-        )
         self.message_user(
             request,
             'Manual scholarship saved as a draft with source evidence. Review '

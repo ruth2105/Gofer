@@ -4,11 +4,11 @@ export default function TermsPage() {
   return (
     <PublicPageShell
       title="Terms of Use"
-      description="Important information about using the Gofer Exam website."
+      description="Important information about using the Gofer Scholar website."
     >
       <article className="space-y-5 rounded-xl bg-white p-6 leading-7 text-gray-700 shadow-sm sm:p-8">
         <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
-          These terms are a preliminary summary and require review and approval by Gofer Exam before
+          These terms are a preliminary summary and require review and approval by Gofer Scholar before
           they are treated as binding production terms.
         </p>
         <section>
@@ -22,7 +22,7 @@ export default function TermsPage() {
         <section>
           <h2 className="text-xl font-semibold text-gray-900">No guaranteed outcomes</h2>
           <p className="mt-2">
-            Gofer Exam does not guarantee admission, scholarships, test scores, or visa approvals.
+            Gofer Scholar does not guarantee admission, scholarships, test scores, or visa approvals.
             Final decisions rest with the organizations and authorities responsible for them.
           </p>
         </section>

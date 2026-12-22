@@ -12,7 +12,7 @@ export default function ContactPage() {
   return (
     <PublicPageShell
       title="Contact Us"
-      description="Get in touch with Gofer Exam about study-abroad guidance and the information on this website."
+      description="Get in touch with Gofer Scholar about study-abroad guidance and the information on this website."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         {contactMethods.map(({ label, value, href, icon: Icon }) => (

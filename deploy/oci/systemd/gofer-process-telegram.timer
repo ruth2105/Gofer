@@ -1,0 +1,11 @@
+[Unit]
+Description=Process pending Telegram submissions every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+AccuracySec=1min
+Unit=gofer-process-telegram.service
+
+[Install]
+WantedBy=timers.target

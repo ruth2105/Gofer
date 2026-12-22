@@ -4,10 +4,11 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import ssl
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -19,9 +20,10 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.opportunities.models import (
-    CollectionRun,
     OpportunitySourceRecord,
 )
+
+from .collection_runs import start_collection_run
 
 
 COLLECTOR_VERSION = '1.1'
@@ -292,7 +294,14 @@ def _parse_deadline(value):
     try:
         return date.fromisoformat(text[:10])
     except ValueError:
-        return None
+        pass
+
+    for date_format in ('%B %d, %Y', '%B %d %Y', '%b %d, %Y', '%b %d %Y'):
+        try:
+            return datetime.strptime(text, date_format).date()
+        except ValueError:
+            continue
+    return None
 
 
 class _OfficialPageParser(HTMLParser):
@@ -496,6 +505,19 @@ def _parse_html_page(content, source, config):
             if deadline:
                 break
 
+    page_text = ' '.join(' '.join(parser.text_parts).split())
+    if deadline is None:
+        deadline_match = re.search(
+            r'\bdeadline\b.{0,200}?\b'
+            r'((?:January|February|March|April|May|June|July|August|'
+            r'September|October|November|December)\s+'
+            r'\d{1,2},?\s+\d{4})',
+            page_text,
+            flags=re.IGNORECASE,
+        )
+        if deadline_match:
+            deadline = _parse_deadline(deadline_match.group(1))
+
     item = {
         'id': hashlib.sha256(page_url.encode('utf-8')).hexdigest(),
         'title': title[:500],
@@ -521,7 +543,7 @@ def _parse_html_page(content, source, config):
         if values:
             item[field] = values
 
-    page_text = ' '.join(' '.join(parser.text_parts).split()).casefold()
+    page_text = page_text.casefold()
     closed_phrase = _as_text(config.get('html_closed_phrase')).casefold()
     open_phrase = _as_text(config.get('html_open_phrase')).casefold()
     if closed_phrase and closed_phrase in page_text:
@@ -972,11 +994,14 @@ def collect_scholarship_source(
     allow_inactive=False,
 ):
     """Collect one explicitly configured source without publishing records."""
-    run = CollectionRun.objects.create(
-        source=source,
+    run = start_collection_run(
+        source,
         trigger_type=trigger_type,
         collector_version=COLLECTOR_VERSION,
     )
+    if run.status == 'CANCELLED':
+        return run
+
     errors = {}
     config = source.collection_config or {}
 

@@ -1,16 +1,12 @@
 """Safety checks and non-secret readiness facts for local provider testing."""
 
 import os
-import re
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 
-from apps.accounts.sms import (
-    is_alphanumeric_twilio_sender,
-    is_valid_twilio_sender,
-)
+from apps.accounts.sms import is_valid_smshub_api_key
 
 INTEGRATION_SETTINGS_MODULE = 'config.settings.integration'
 BREVO_BACKEND = 'config.email_backends.brevo.BrevoEmailBackend'
@@ -58,21 +54,10 @@ def provider_readiness():
         except ValidationError:
             sender_is_valid = False
 
-    twilio_sid = settings.TWILIO_ACCOUNT_SID.strip()
-    twilio_token = settings.TWILIO_AUTH_TOKEN.strip()
-    twilio_sender = settings.TWILIO_FROM_NUMBER.strip()
-
     return {
         'brevo_api_key': bool(brevo_key and '\r' not in brevo_key and '\n' not in brevo_key),
         'brevo_sender': sender_is_valid,
-        'twilio_account_sid': bool(
-            re.fullmatch(r'AC[0-9a-fA-F]{32}', twilio_sid)
-        ),
-        'twilio_auth_token': bool(
-            twilio_token and '\r' not in twilio_token and '\n' not in twilio_token
-        ),
-        'twilio_sender': is_valid_twilio_sender(twilio_sender),
-        'twilio_ethiopia_sender_format': is_alphanumeric_twilio_sender(twilio_sender),
+        'smshub_api_key': is_valid_smshub_api_key(settings.SMSHUB_API_KEY.strip()),
     }
 
 

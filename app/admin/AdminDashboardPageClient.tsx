@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Footer } from '@/components/layout/Footer';
 import { Navigation } from '@/components/layout/Navigation';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { AdminOverviewApiRecord, api, UserApiRecord } from '@/lib/api/client';
+import { AdminOverviewApiRecord, api } from '@/lib/api/client';
 import { getApiErrorMessage } from '@/lib/api/errors';
 import {
   ADMIN_SECTIONS,
@@ -45,49 +46,50 @@ function MetricCard({ label, value, description }: { label: string; value: numbe
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserApiRecord | null>(null);
+  const {
+    user,
+    status: authStatus,
+    error: authError,
+    retry: retryAuth,
+  } = useAuth();
   const [overview, setOverview] = useState<AdminOverviewApiRecord | null>(null);
-  const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [forbidden, setForbidden] = useState(false);
-  const [retryKey, setRetryKey] = useState(0);
+  const [serverForbidden, setServerForbidden] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
+  const isAdministrator = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+  const loading = authStatus === 'loading'
+    || (authStatus === 'authenticated' && isAdministrator && !overview && !errorMessage && !serverForbidden);
+  const forbidden = authStatus === 'authenticated' && (!isAdministrator || serverForbidden);
+  const visibleError = authStatus === 'error' ? authError : errorMessage;
 
   useEffect(() => {
     let active = true;
-    api.auth.getCurrentUser()
-      .then(async (profile) => {
-        if (!active) return;
-        if (profile.role !== 'ADMIN' && profile.role !== 'SUPERADMIN') {
-          setForbidden(true);
-          setLoading(false);
-          return;
-        }
-        setUser(profile);
-        const data = await api.admin.overview();
+    if (authStatus === 'anonymous') {
+      router.replace('/student/login');
+      return () => {
+        active = false;
+      };
+    }
+    if (authStatus !== 'authenticated' || !user || !isAdministrator) return;
+
+    api.admin.overview()
+      .then((data) => {
         if (active) setOverview(data);
       })
       .catch((error: unknown) => {
         if (!active) return;
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-          router.replace('/student/login');
-          return;
-        }
         if (axios.isAxiosError(error) && error.response?.status === 403) {
-          setForbidden(true);
+          setServerForbidden(true);
           return;
         }
         setErrorMessage(getApiErrorMessage(error, 'The admin overview could not be loaded.'));
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
 
     return () => {
       active = false;
     };
-  }, [retryKey, router]);
+  }, [authStatus, isAdministrator, router, user]);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -105,16 +107,16 @@ export default function AdminDashboardPage() {
       <h1 className="text-2xl font-bold text-gray-900">Administrator access required</h1>
       <p className="mt-2 text-gray-600">This overview is available only to administrator accounts.</p>
     </div>
-  ) : errorMessage ? (
+  ) : visibleError ? (
     <div className="py-16 text-center" role="alert">
       <h1 className="text-2xl font-bold text-gray-900">Overview unavailable</h1>
-      <p className="mt-2 text-gray-700">{errorMessage}</p>
+      <p className="mt-2 text-gray-700">{visibleError}</p>
       <Button
         className="mt-5"
         onClick={() => {
           setErrorMessage('');
-          setLoading(true);
-          setRetryKey((key) => key + 1);
+          setServerForbidden(false);
+          retryAuth();
         }}
       >
         Try Again

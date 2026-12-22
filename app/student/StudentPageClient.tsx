@@ -370,7 +370,7 @@ export default function StudentPage() {
           </div>
 
           <div className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-bold text-gray-900">Explore Gofer Exam</h2>
+            <h2 className="text-xl font-bold text-gray-900">Explore Gofer Scholar</h2>
             <p className="mt-1 text-sm text-gray-600">Open the existing destination and student-support pages.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Link href="/study-abroad" className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-primary-800 hover:border-brand-gold">

@@ -87,6 +87,9 @@ def get_public_scholarships():
 
     return Scholarship.objects.filter(
         is_published=True,
+    ).exclude(
+        status="ARCHIVED",
+    ).filter(
         application_deadline__gte=date.today(),
     ).filter(
         Exists(valid_source_records),

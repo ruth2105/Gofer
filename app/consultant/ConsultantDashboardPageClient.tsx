@@ -1,15 +1,20 @@
 'use client';
 
-import axios from 'axios';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Footer } from '@/components/layout/Footer';
 import { Navigation } from '@/components/layout/Navigation';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { api, ConsultantApplicationApiRecord, PaginatedResponse, UserApiRecord } from '@/lib/api/client';
+import {
+  api,
+  ConsultantApplicationApiRecord,
+  DocumentListApiRecord,
+  PaginatedResponse,
+} from '@/lib/api/client';
 import { getApiErrorMessage } from '@/lib/api/errors';
 
 const APPLICATION_STATUSES: ConsultantApplicationApiRecord['status'][] = [
@@ -36,12 +41,15 @@ function formatDate(value: string | null): string {
 
 export default function ConsultantDashboardPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserApiRecord | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState(false);
-  const [authErrorMessage, setAuthErrorMessage] = useState('');
-  const [authRetryKey, setAuthRetryKey] = useState(0);
-  const [forbidden, setForbidden] = useState(false);
+  const {
+    user,
+    status: authStatus,
+    error: authErrorMessage,
+    retry: retryAuth,
+  } = useAuth();
+  const authLoading = authStatus === 'loading';
+  const authError = authStatus === 'error';
+  const forbidden = authStatus === 'authenticated' && user?.role !== 'CONSULTANT';
   const [applications, setApplications] = useState<PaginatedResponse<ConsultantApplicationApiRecord> | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -54,35 +62,18 @@ export default function ConsultantDashboardPage() {
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
   const [updatingReviewId, setUpdatingReviewId] = useState('');
+  const [expandedDocumentsId, setExpandedDocumentsId] = useState('');
+  const [documentsByApplication, setDocumentsByApplication] = useState<
+    Record<string, DocumentListApiRecord[]>
+  >({});
+  const [loadingDocumentsId, setLoadingDocumentsId] = useState('');
+  const [documentErrors, setDocumentErrors] = useState<Record<string, string>>({});
+  const [documentDownloadErrors, setDocumentDownloadErrors] = useState<Record<string, string>>({});
+  const [downloadingDocumentId, setDownloadingDocumentId] = useState('');
 
   useEffect(() => {
-    let active = true;
-    api.auth.getCurrentUser()
-      .then((profile) => {
-        if (!active) return;
-        if (profile.role !== 'CONSULTANT') {
-          setForbidden(true);
-          return;
-        }
-        setUser(profile);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-          router.replace('/student/login');
-        } else {
-          setAuthError(true);
-          setAuthErrorMessage(getApiErrorMessage(error, 'Your account could not be loaded.'));
-        }
-      })
-      .finally(() => {
-        if (active) setAuthLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [authRetryKey, router]);
+    if (authStatus === 'anonymous') router.replace('/student/login');
+  }, [authStatus, router]);
 
   useEffect(() => {
     if (!user || user.role !== 'CONSULTANT') return;
@@ -153,6 +144,64 @@ export default function ConsultantDashboardPage() {
     }
   };
 
+  const loadApplicationDocuments = async (applicationId: string) => {
+    setLoadingDocumentsId(applicationId);
+    setDocumentErrors((current) => ({ ...current, [applicationId]: '' }));
+    try {
+      const documents = await api.documents.byApplication(applicationId);
+      setDocumentsByApplication((current) => ({
+        ...current,
+        [applicationId]: documents,
+      }));
+    } catch (error: unknown) {
+      setDocumentErrors((current) => ({
+        ...current,
+        [applicationId]: getApiErrorMessage(error, 'Application documents could not be loaded.'),
+      }));
+    } finally {
+      setLoadingDocumentsId('');
+    }
+  };
+
+  const toggleApplicationDocuments = (applicationId: string) => {
+    if (expandedDocumentsId === applicationId) {
+      setExpandedDocumentsId('');
+      return;
+    }
+
+    setExpandedDocumentsId(applicationId);
+    if (!Object.prototype.hasOwnProperty.call(documentsByApplication, applicationId)) {
+      void loadApplicationDocuments(applicationId);
+    }
+  };
+
+  const handleDocumentDownload = async (documentRecord: DocumentListApiRecord) => {
+    setDownloadingDocumentId(documentRecord.id);
+    setDocumentDownloadErrors((current) => ({ ...current, [documentRecord.id]: '' }));
+    try {
+      const file = await api.documents.download(documentRecord.id);
+      const objectUrl = window.URL.createObjectURL(file);
+      const link = window.document.createElement('a');
+      const extension = documentRecord.file_extension.replace(/^\./, '') || 'bin';
+      const safeTitle = documentRecord.title.replace(/[\\/:*?"<>|]/g, '_');
+      link.href = objectUrl;
+      link.download = safeTitle.toLowerCase().endsWith(`.${extension.toLowerCase()}`)
+        ? safeTitle
+        : `${safeTitle}.${extension}`;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(objectUrl);
+    } catch (error: unknown) {
+      setDocumentDownloadErrors((current) => ({
+        ...current,
+        [documentRecord.id]: getApiErrorMessage(error, 'The document could not be downloaded.'),
+      }));
+    } finally {
+      setDownloadingDocumentId('');
+    }
+  };
+
   const content = authLoading ? (
     <p className="py-16 text-center text-gray-600" role="status">Checking your session…</p>
   ) : authError ? (
@@ -161,12 +210,7 @@ export default function ConsultantDashboardPage() {
       <p className="mt-2 text-gray-600">{authErrorMessage}</p>
       <Button
         className="mt-5"
-        onClick={() => {
-          setAuthError(false);
-          setAuthErrorMessage('');
-          setAuthLoading(true);
-          setAuthRetryKey((key) => key + 1);
-        }}
+        onClick={retryAuth}
       >
         Try Again
       </Button>
@@ -299,6 +343,69 @@ export default function ConsultantDashboardPage() {
                   <p><span className="font-semibold">Email:</span> {application.student_email}</p>
                   <p><span className="font-semibold">Deadline:</span> {formatDate(application.deadline_date)}</p>
                   <p><span className="font-semibold">Last updated:</span> {formatDate(application.updated_at)}</p>
+                </CardContent>
+                <CardContent className="border-t border-gray-100">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-gray-900">Application documents</p>
+                      <p className="mt-1 text-sm text-gray-600">View files the student attached to this application.</p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      isLoading={loadingDocumentsId === application.id}
+                      onClick={() => toggleApplicationDocuments(application.id)}
+                    >
+                      {expandedDocumentsId === application.id ? 'Hide documents' : 'View documents'}
+                    </Button>
+                  </div>
+                  {expandedDocumentsId === application.id && (
+                    <div className="mt-4">
+                      {documentErrors[application.id] ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3" role="alert">
+                          <p className="text-sm text-red-700">{documentErrors[application.id]}</p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            isLoading={loadingDocumentsId === application.id}
+                            onClick={() => void loadApplicationDocuments(application.id)}
+                          >
+                            Try Again
+                          </Button>
+                        </div>
+                      ) : loadingDocumentsId === application.id ? (
+                        <p className="text-sm text-gray-600" role="status">Loading application documents…</p>
+                      ) : documentsByApplication[application.id]?.length ? (
+                        <ul className="divide-y divide-gray-100">
+                          {documentsByApplication[application.id].map((documentRecord) => (
+                            <li key={documentRecord.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                              <div>
+                                <p className="font-medium text-gray-900">{documentRecord.title}</p>
+                                <p className="mt-1 text-sm text-gray-600">
+                                  {documentRecord.document_type.replaceAll('_', ' ')} · {documentRecord.status}
+                                  {documentRecord.is_confidential ? ' · Confidential' : ''}
+                                </p>
+                                {documentDownloadErrors[documentRecord.id] && (
+                                  <p className="mt-1 text-sm text-red-700" role="alert">
+                                    {documentDownloadErrors[documentRecord.id]}
+                                  </p>
+                                )}
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                isLoading={downloadingDocumentId === documentRecord.id}
+                                onClick={() => void handleDocumentDownload(documentRecord)}
+                              >
+                                Download
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-gray-600">No documents are attached to this application.</p>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
                 {application.status === 'SUBMITTED' && (
                   <CardContent className="border-t border-gray-100">

@@ -138,7 +138,7 @@ export default function ServiceDetail({ slug }: { slug: string }) {
                 </section>
               )}
               <p className="text-sm text-gray-600">
-                Confirm availability and terms directly with Gofer Exam before purchasing. Outcomes are not guaranteed.
+                Confirm availability and terms directly with Gofer Scholar before purchasing. Outcomes are not guaranteed.
               </p>
               <Link href="/contact" className="inline-flex font-medium text-primary-700 hover:underline">
                 Contact us about this service

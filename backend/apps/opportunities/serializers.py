@@ -148,7 +148,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
                 'url': record.official_source_url,
                 'organization': record.source.organization,
                 'verified_at': record.verified_at,
-                'verified_by': 'Gofer Exam administrator',
+                'verified_by': 'Gofer Scholar administrator',
             }
             for record in records
         ]

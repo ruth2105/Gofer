@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up Gofer Scholar daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+AccuracySec=1min
+Unit=gofer-backup.service
+
+[Install]
+WantedBy=timers.target

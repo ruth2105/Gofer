@@ -68,7 +68,7 @@ def send_verification_email(user):
 
     try:
         message = EmailMultiAlternatives(
-            subject='Verify your GOFER EXAM email',
+            subject='Verify your Gofer Scholar email',
             body=render_to_string(
                 'accounts/email_verification.txt',
                 context,

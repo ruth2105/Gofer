@@ -1,0 +1,4 @@
+# Install as /etc/gofer-scholar/duckdns.env with owner root:gofer and mode 0640.
+# Enter the token only on the server after claiming the subdomain in DuckDNS.
+DUCKDNS_DOMAIN=goferscholar
+DUCKDNS_TOKEN=

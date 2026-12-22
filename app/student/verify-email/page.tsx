@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { VerifyEmailFlow } from './VerifyEmailFlow';
 
 export const metadata: Metadata = {
-  title: 'Verify your email | GOFER EXAM',
+  title: 'Verify your email | Gofer Scholar',
   robots: { index: false, follow: false },
 };
 

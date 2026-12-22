@@ -1,12 +1,12 @@
 'use client';
 
-import axios from 'axios';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bookmark, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
 import { Navigation } from '@/components/layout/Navigation';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -27,10 +27,17 @@ const PAGE_SIZE = 20;
 
 export default function StudentApplicationsPage() {
   const router = useRouter();
-  const [user, setUser] = useState<{ role: string } | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState(false);
-  const [authErrorMessage, setAuthErrorMessage] = useState('');
+  const {
+    user: sessionUser,
+    status: authStatus,
+    error: authErrorMessage,
+    retry: retryAuth,
+  } = useAuth();
+  const user = authStatus === 'authenticated' && sessionUser?.role === 'STUDENT'
+    ? sessionUser
+    : null;
+  const authLoading = authStatus === 'loading';
+  const authError = authStatus === 'error';
   const [applications, setApplications] = useState<PaginatedResponse<ApplicationApiRecord> | null>(null);
   const [savedOpportunities, setSavedOpportunities] = useState<SavedOpportunityApiRecord[]>([]);
   const [universities, setUniversities] = useState<UniversityApiRecord[]>([]);
@@ -51,37 +58,12 @@ export default function StudentApplicationsPage() {
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
-    let active = true;
-    api.auth.getCurrentUser()
-      .then((profile) => {
-        if (!active) return;
-        if (profile.role !== 'STUDENT') {
-          router.replace(
-            profile.role === 'CONSULTANT'
-              ? '/consultant'
-              : '/admin'
-          );
-          return;
-        }
-        setUser(profile);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-          router.replace('/student/login');
-        } else {
-          setAuthError(true);
-          setAuthErrorMessage(getApiErrorMessage(error, 'Your account could not be loaded.'));
-        }
-      })
-      .finally(() => {
-        if (active) setAuthLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [router]);
+    if (authStatus === 'anonymous') {
+      router.replace('/student/login');
+    } else if (authStatus === 'authenticated' && sessionUser && sessionUser.role !== 'STUDENT') {
+      router.replace(sessionUser.role === 'CONSULTANT' ? '/consultant' : '/admin');
+    }
+  }, [authStatus, router, sessionUser]);
 
   useEffect(() => {
     if (!user) return;
@@ -239,7 +221,7 @@ export default function StudentApplicationsPage() {
           <div className="text-center" role="alert">
             <h1 className="mb-3 text-2xl font-bold text-gray-900">Your account could not be loaded</h1>
             <p className="mb-5 text-gray-600">{authErrorMessage}</p>
-            <Button variant="primary" onClick={() => window.location.reload()}>Try Again</Button>
+            <Button variant="primary" onClick={retryAuth}>Try Again</Button>
           </div>
         </div>
         <Footer />
@@ -274,7 +256,7 @@ export default function StudentApplicationsPage() {
             </Link>
             <h1 className="mt-4 text-3xl font-bold text-gray-900">Application Tracker</h1>
             <p className="mt-2 max-w-3xl text-gray-600">
-              Keep a private record of applications linked to published Gofer Exam catalogues.
+              Keep a private record of applications linked to published Gofer Scholar catalogues.
               You submit applications directly to the university or scholarship provider.
             </p>
           </header>

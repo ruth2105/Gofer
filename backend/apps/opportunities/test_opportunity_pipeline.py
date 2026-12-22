@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.opportunities.models import (
+    CollectionRun,
     Opportunity,
     OpportunitySource,
     OpportunitySourceRecord,
@@ -16,6 +17,8 @@ from apps.opportunities.models import (
 from apps.opportunities.services.opportunity_collector import (
     collect_opportunity_source,
 )
+from apps.opportunities.services.collection_runs import start_collection_run
+from apps.scholarships.models import Scholarship
 
 
 class OpportunityCollectorPipelineTests(TestCase):
@@ -36,6 +39,41 @@ class OpportunityCollectorPipelineTests(TestCase):
         }
         source_data.update(overrides)
         return OpportunitySource.objects.create(**source_data)
+
+    def test_collection_for_source_with_active_run_is_skipped(self):
+        source = self.create_source()
+        active_run = CollectionRun.objects.create(source=source)
+
+        run = collect_opportunity_source(source)
+
+        self.assertEqual(run.status, 'CANCELLED')
+        self.assertEqual(
+            run.error_summary['error_code'],
+            'source_collection_already_running',
+        )
+        active_run.refresh_from_db()
+        self.assertEqual(active_run.status, 'RUNNING')
+
+    def test_stale_collection_run_is_marked_failed_before_new_run_starts(self):
+        source = self.create_source()
+        stale_run = CollectionRun.objects.create(
+            source=source,
+            started_at=timezone.now() - timedelta(minutes=31),
+        )
+
+        run = start_collection_run(
+            source,
+            trigger_type='SCHEDULED',
+            collector_version='test',
+        )
+
+        stale_run.refresh_from_db()
+        self.assertEqual(stale_run.status, 'FAILED')
+        self.assertEqual(
+            stale_run.error_summary['error_code'],
+            'stale_run_recovered',
+        )
+        self.assertEqual(run.status, 'RUNNING')
 
     @staticmethod
     def listing_html():
@@ -340,6 +378,53 @@ class OpportunityCollectorPipelineTests(TestCase):
                 verification_status='VERIFIED',
             ).exists()
         )
+
+    def test_scholarship_bulk_publish_command_cannot_verify_or_publish(self):
+        source = self.create_source(
+            name='Official scholarship source',
+            collection_config={'target': 'scholarship'},
+            reliability_status='HEALTHY',
+        )
+        deadline = date.today() + timedelta(days=30)
+        scholarship = Scholarship.objects.create(
+            name='Reviewed Scholarship Draft',
+            provider='Official Provider',
+            status='OPEN',
+            application_deadline=deadline,
+            application_url='https://official.example.org/apply',
+            website_url='https://official.example.org/',
+        )
+        run = CollectionRun.objects.create(source=source)
+        record = OpportunitySourceRecord.objects.create(
+            source=source,
+            collection_run=run,
+            scholarship=scholarship,
+            source_record_key='reviewed-scholarship',
+            official_source_url='https://official.example.org/award',
+            official_application_url=scholarship.application_url,
+            source_title=scholarship.name,
+            normalized_title=scholarship.name,
+            normalized_organization=scholarship.provider,
+            normalized_deadline=deadline,
+            content_hash='a' * 64,
+            identity_fingerprint='b' * 64,
+            source_payload={'record_kind': 'SCHOLARSHIP'},
+            verification_status='NEEDS_REVIEW',
+        )
+        user_count = User.objects.count()
+
+        with self.assertRaises(CommandError):
+            call_command(
+                'publish_collected_scholarships',
+                apply=True,
+                stdout=StringIO(),
+            )
+
+        scholarship.refresh_from_db()
+        record.refresh_from_db()
+        self.assertEqual(User.objects.count(), user_count)
+        self.assertFalse(scholarship.is_published)
+        self.assertEqual(record.verification_status, 'NEEDS_REVIEW')
 
     def test_official_opportunity_source_registration_is_inactive_by_default(self):
         output = StringIO()

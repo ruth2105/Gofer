@@ -101,7 +101,7 @@ export default function StudentLoginPage() {
               <LogIn className="mx-auto mb-3 text-primary-600" size={48} />
               <CardTitle as="h1" className="text-2xl">Student Sign In</CardTitle>
               <CardDescription>
-                Access your Gofer Exam student portal
+                Access your Gofer Scholar student portal
               </CardDescription>
             </CardHeader>
             <CardContent>

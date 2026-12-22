@@ -9,8 +9,10 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, NotFound
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from django.db.models import Q
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 from apps.common.permissions import IsStudent, IsConsultant, IsAdminUser
+from apps.applications.models import Application
 
 from .models import Document
 from .serializers import (
@@ -37,7 +39,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
     
     def get_serializer_class(self):
         """Return appropriate serializer based on action."""
-        if self.action == 'list':
+        if self.action in ['list', 'by_type', 'by_application']:
             return DocumentListSerializer
         elif self.action in ['update', 'partial_update']:
             return DocumentUpdateSerializer
@@ -53,12 +55,11 @@ class DocumentViewSet(viewsets.ModelViewSet):
             # Admins can see all documents
             return self.queryset
         elif user.is_consultant:
-            # Consultants can see their assigned students' documents
-            from apps.consultations.models import Consultation
-            assigned_student_ids = Consultation.objects.filter(
-                consultant_profile__user=user
-            ).values_list('student_id', flat=True)
-            return self.queryset.filter(user_id__in=assigned_student_ids)
+            # Application and consultation assignments both grant student-document access.
+            return self.queryset.filter(
+                Q(user__applications__consultant=user)
+                | Q(user__student_consultations__consultant=user)
+            ).distinct()
         else:
             # Students can only see their own documents
             return self.queryset.filter(user=user)
@@ -108,12 +109,19 @@ class DocumentViewSet(viewsets.ModelViewSet):
         elif user == document.user:
             can_access = True
         elif user.is_consultant:
-            # Check if consultant is assigned to this student
+            # Either kind of assignment grants access to the student's documents.
+            from apps.applications.models import Application
             from apps.consultations.models import Consultation
-            can_access = Consultation.objects.filter(
-                consultant_profile__user=user,
-                student=document.user
-            ).exists()
+            can_access = (
+                Application.objects.filter(
+                    consultant=user,
+                    student=document.user,
+                ).exists()
+                or Consultation.objects.filter(
+                    consultant=user,
+                    student=document.user,
+                ).exists()
+            )
         
         if not can_access:
             raise PermissionDenied('You are not authorized to access this document.')
@@ -184,11 +192,11 @@ class DocumentViewSet(viewsets.ModelViewSet):
     @extend_schema(
         tags=['Documents'],
         summary='List documents by application',
-        description='Get all documents linked to a specific application.',
+        description='Get the student documents available to the requester for an application.',
     )
     @action(detail=False, methods=['get'])
     def by_application(self, request):
-        """Get documents for a specific application."""
+        """Get documents belonging to the student on an accessible application."""
         application_id = request.query_params.get('application_id')
         if not application_id:
             return Response(
@@ -196,7 +204,24 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        documents = self.get_queryset().filter(application_id=application_id)
+        applications = Application.objects.filter(pk=application_id)
+        if not request.user.is_admin:
+            if request.user.is_consultant:
+                applications = applications.filter(
+                    Q(consultant=request.user)
+                    | Q(student__student_consultations__consultant=request.user)
+                ).distinct()
+            else:
+                applications = applications.filter(student=request.user)
+
+        application = applications.first()
+        if application is None:
+            return Response([])
+
+        documents = self.get_queryset().filter(
+            Q(application_id=application.pk)
+            | Q(user_id=application.student_id)
+        ).distinct()
         serializer = self.get_serializer(documents, many=True)
         return Response(serializer.data)
 

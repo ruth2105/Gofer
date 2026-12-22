@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.accounts.models import User
+from apps.accounts.models import SecurityAuditEvent, User
 from apps.opportunities.models import Opportunity
 from apps.notifications.models import Notification
 from apps.opportunities.models import (
@@ -826,3 +826,130 @@ class ApplicationApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         application.refresh_from_db()
         self.assertEqual(application.status, 'SUBMITTED')
+
+
+class AdminApplicationApiTests(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            email='admin-applications@example.com',
+            password='SecurePassword123!',
+            role='ADMIN',
+            is_staff=True,
+        )
+        self.student = User.objects.create_user(
+            email='application-student@example.com',
+            password='SecurePassword123!',
+            role='STUDENT',
+        )
+        self.consultant = User.objects.create_user(
+            email='application-consultant@example.com',
+            password='SecurePassword123!',
+            role='CONSULTANT',
+        )
+        self.university = University.objects.create(
+            name='Application University',
+            description='A university for application admin tests.',
+            country='Canada',
+            city='Toronto',
+            type='PUBLIC',
+            website_url='https://application.example.edu',
+        )
+        self.application = Application.objects.create(
+            student=self.student,
+            application_type='UNIVERSITY',
+            university=self.university,
+            status='SUBMITTED',
+        )
+        self.url = '/api/v1/applications/admin/applications/'
+        self.client.force_authenticate(user=self.admin)
+
+    def test_admin_can_list_applications_and_filter_by_status(self):
+        response = self.client.get(self.url, {'status': 'SUBMITTED'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 1)
+        item = response.data['results'][0]
+        self.assertEqual(item['id'], str(self.application.pk))
+        self.assertEqual(item['student_email'], self.student.email)
+        self.assertEqual(item['university_name'], self.university.name)
+
+    def test_admin_can_assign_consultant_and_update_status_with_audit_and_notifications(self):
+        response = self.client.patch(
+            f'{self.url}{self.application.pk}/',
+            {
+                'status': 'UNDER_REVIEW',
+                'consultant': str(self.consultant.pk),
+                'admin_notes': 'Review supporting documents.',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, 'UNDER_REVIEW')
+        self.assertEqual(self.application.consultant, self.consultant)
+        self.assertEqual(self.application.admin_notes, 'Review supporting documents.')
+        self.assertEqual(
+            self.application.status_updates[-1]['note'],
+            'Status updated by an administrator.',
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.student,
+                title='Application status updated',
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.consultant,
+                title='Application assigned',
+            ).exists()
+        )
+        self.assertTrue(
+            SecurityAuditEvent.objects.filter(
+                action='ADMIN_APPLICATION_UPDATED',
+                actor=self.admin,
+                target=self.student,
+            ).exists()
+        )
+
+    def test_admin_decision_status_sets_decision_date(self):
+        response = self.client.patch(
+            f'{self.url}{self.application.pk}/',
+            {'status': 'ACCEPTED'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.decision_date, timezone.localdate())
+        self.assertEqual(self.application.status_updates[-1]['status'], 'ACCEPTED')
+
+    def test_non_admin_cannot_read_or_update_application_management(self):
+        self.client.force_authenticate(user=self.student)
+
+        listed = self.client.get(self.url)
+        updated = self.client.patch(
+            f'{self.url}{self.application.pk}/',
+            {'status': 'ACCEPTED'},
+            format='json',
+        )
+
+        self.assertEqual(listed.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(updated.status_code, status.HTTP_403_FORBIDDEN)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, 'SUBMITTED')
+
+    def test_admin_cannot_assign_inactive_consultant(self):
+        self.consultant.is_active = False
+        self.consultant.save(update_fields=['is_active'])
+
+        response = self.client.patch(
+            f'{self.url}{self.application.pk}/',
+            {'consultant': str(self.consultant.pk)},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.application.refresh_from_db()
+        self.assertIsNone(self.application.consultant_id)

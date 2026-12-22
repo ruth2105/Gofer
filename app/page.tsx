@@ -240,9 +240,9 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-brand-gold/20">
                 <GraduationCap className="text-primary-700" size={24} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Gofer Exam Services</h3>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Gofer Scholar Services</h3>
               <p className="text-gray-600 text-sm leading-relaxed">
-                Contact Gofer Exam to ask which support services are currently available and confirm their terms.
+                Contact Gofer Scholar to ask which support services are currently available and confirm their terms.
               </p>
             </div>
             
@@ -252,7 +252,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-2">Consultation Enquiries</h3>
               <p className="text-gray-600 text-sm leading-relaxed">
-                Contact Gofer Exam to ask about currently available consultation options.
+                Contact Gofer Scholar to ask about currently available consultation options.
               </p>
             </div>
           </div>
@@ -670,7 +670,7 @@ export default function HomePage() {
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-2">Apply & Get Guidance</h3>
                   <p className="text-gray-600 leading-relaxed">
-                    Submit applications through the official provider. Review Gofer Exam&apos;s published services to see what support is currently available.
+                    Submit applications through the official provider. Review Gofer Scholar&apos;s published services to see what support is currently available.
                   </p>
                 </div>
               </div>
@@ -702,7 +702,7 @@ export default function HomePage() {
                 Need Personalized Guidance?
               </h2>
               <p className="text-lg text-gray-600 mb-6 leading-relaxed">
-                Browse current service listings to review their scope, price, and availability. Contact Gofer Exam to confirm any details before purchasing.
+                Browse current service listings to review their scope, price, and availability. Contact Gofer Scholar to confirm any details before purchasing.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link href="/services">
@@ -721,7 +721,7 @@ export default function HomePage() {
             <div className="rounded-2xl border border-gray-200 bg-brand-light p-8">
               <h3 className="text-xl font-bold text-gray-900 mb-3">Transparent support</h3>
               <p className="leading-relaxed text-gray-700">
-                Service details are shown only when published in the catalogue. Gofer Exam does not guarantee admission, scholarships, or visa outcomes.
+                Service details are shown only when published in the catalogue. Gofer Scholar does not guarantee admission, scholarships, or visa outcomes.
               </p>
             </div>
           </div>
@@ -740,11 +740,11 @@ export default function HomePage() {
           <div className="space-y-6">
             <details className="group rounded-lg border border-gray-200 bg-white p-6 transition-colors hover:border-primary-200 focus-within:ring-4 focus-within:ring-brand-gold/25">
               <summary className="font-semibold text-gray-900 cursor-pointer list-none flex justify-between items-center focus:outline-none">
-                Is Gofer Exam free to use?
+                Is Gofer Scholar free to use?
                 <ArrowRight className="group-open:rotate-90 transition-transform text-primary-600" size={20} aria-hidden="true" />
               </summary>
               <p className="mt-4 text-gray-600 leading-relaxed">
-                Searching for scholarships, browsing universities, and accessing exam preparation materials is free on this website. Confirm any consultation scope and fees directly with Gofer Exam.
+                Searching for scholarships, browsing universities, and accessing exam preparation materials is free on this website. Confirm any consultation scope and fees directly with Gofer Scholar.
               </p>
             </details>
             
@@ -798,7 +798,7 @@ export default function HomePage() {
             Ready to Explore?
           </h2>
           <p className="text-lg text-gray-600 mb-8">
-            Browse current official programme references, or contact Gofer Exam with questions about the services it offers.
+            Browse current official programme references, or contact Gofer Scholar with questions about the services it offers.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/opportunities">

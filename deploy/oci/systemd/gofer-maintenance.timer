@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Gofer Scholar maintenance daily
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+Persistent=true
+AccuracySec=1min
+Unit=gofer-maintenance.service
+
+[Install]
+WantedBy=timers.target

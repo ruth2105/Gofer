@@ -14,9 +14,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            '--confirm-ethiopia-sender-registration',
+            '--confirm-smshub-live-sms-test',
             action='store_true',
-            help='Confirm the configured alphanumeric Sender ID is registered for Ethiopia.',
+            help=(
+                'Confirm SMSHub approval, credits, and an authorized recipient '
+                'before using live SMS.'
+            ),
         )
 
     def handle(self, *args, **options):
@@ -30,10 +33,10 @@ class Command(BaseCommand):
                 'Provider settings are incomplete. Run provider_integration_readiness '
                 'and configure missing values before starting the server.'
             )
-        if not options['confirm_ethiopia_sender_registration']:
+        if not options['confirm_smshub_live_sms_test']:
             raise CommandError(
-                'Confirm in Twilio Console that the alphanumeric Sender ID is registered '
-                'for Ethiopia, then pass --confirm-ethiopia-sender-registration.'
+                'Confirm SMSHub account approval, credits, and an authorized test '
+                'recipient, then pass --confirm-smshub-live-sms-test.'
             )
 
         self.stdout.write(
