@@ -157,6 +157,9 @@ class BrevoEmailBackendTests(SimpleTestCase):
     @patch('config.email_backends.brevo.http.client.HTTPSConnection')
     def test_api_failure_is_sanitized(self, mock_https):
         mock_https.return_value.getresponse.return_value.status = 400
+        mock_https.return_value.getresponse.return_value.read.return_value = (
+            b'{"message":"unrecognised IP address"}'
+        )
         message = EmailMultiAlternatives(
             subject='Failure',
             body='Hello',
@@ -164,12 +167,18 @@ class BrevoEmailBackendTests(SimpleTestCase):
             to=['recipient@example.com'],
         )
 
-        with self.assertRaises(BrevoEmailBackendError) as raised:
-            BrevoEmailBackend().send_messages([message])
+        with self.assertLogs('config.email_backends.brevo', level='WARNING') as logs:
+            with self.assertRaises(BrevoEmailBackendError) as raised:
+                BrevoEmailBackend().send_messages([message])
 
         self.assertEqual(str(raised.exception), 'Email delivery failed.')
         self.assertIsNone(raised.exception.__cause__)
         self.assertNotIn('sensitive', str(raised.exception))
+        self.assertEqual(logs.records[0].provider_status, 400)
+        self.assertEqual(
+            logs.records[0].provider_message,
+            'unrecognised IP address',
+        )
         mock_https.return_value.close.assert_called_once()
 
     @override_settings(BREVO_API_KEY='test-api-key')

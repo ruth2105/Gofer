@@ -1,11 +1,15 @@
 import base64
 import http.client
 import json
+import logging
 from email.mime.base import MIMEBase
 from email.utils import parseaddr
 
 from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
+
+
+logger = logging.getLogger(__name__)
 
 
 class BrevoEmailBackendError(Exception):
@@ -55,10 +59,31 @@ class BrevoEmailBackend(BaseEmailBackend):
             )
             response = connection.getresponse()
             if response.status != 201:
+                response_body = response.read()
+                provider_message = self._provider_message(response_body)
+                logger.warning(
+                    'Brevo rejected a transactional email',
+                    extra={
+                        'provider_status': response.status,
+                        'provider_message': provider_message,
+                    },
+                )
                 raise BrevoEmailBackendError('Email delivery failed.')
         finally:
             connection.close()
         return True
+
+    @staticmethod
+    def _provider_message(response_body):
+        try:
+            payload = json.loads(response_body.decode('utf-8'))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return 'non-JSON response'
+
+        message = payload.get('message')
+        if not isinstance(message, str):
+            return 'message unavailable'
+        return message[:240]
 
     @classmethod
     def _build_payload(cls, email_message):
