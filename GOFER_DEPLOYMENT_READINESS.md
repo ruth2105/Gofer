@@ -1,5 +1,179 @@
 # GOFER EXAM - DEPLOYMENT READINESS ASSESSMENT
 
+## CURRENT EVIDENCE UPDATE — 2026-12-24
+
+**Current deployment decision:** **DO NOT DEPLOY YET**
+
+This section supersedes the older assessment below for the current evidence.
+It is a readiness update, not a new hosting audit.
+
+### What is now verified
+
+- The current checkout is `master` at
+  `16a314097fcf1b042f7a54a25be543f3286d0759`, aligned with `origin/master`.
+- The application worktree was clean before this readiness update.
+- Frontend ESLint, 14 frontend Node tests, TypeScript checking, and the
+  Next.js production build passed.
+- Django ran 484 tests with 1 skipped, passed the test-settings system check,
+  and reported no model changes.
+- The frontend homepage returned HTTP 200. The direct Render API health
+  endpoint and the Vercel same-origin proxy both returned HTTP 200 after a
+  slow initial wake-up.
+- The direct health response reports `"database": {"status": "healthy"}`.
+  The Vercel proxy returned the same healthy database response. This proves
+  the current live Django service can connect to a database and that the
+  frontend-to-backend proxy is working.
+- Read-only public API probes returned HTTP 200 for destinations,
+  universities, opportunities, scholarships, and the CSRF endpoint through
+  both the direct Render URL and the Vercel proxy. The destination and
+  university catalogue queries filter by `is_active`; their successful
+  responses provide evidence that the live database already has those two
+  fields, although they do not prove the complete live migration plan.
+- A production PostgreSQL dump was created successfully from Render database
+  `goferrr`:
+  - Path:
+    `C:\Users\user\GoferScholar-Backups\gofer-scholar-20261223-161153.dump`
+  - Size: 230,449 bytes
+  - `pg_restore --list`: passed
+  - Archive metadata: database `goferrr`, 386 TOC entries
+  - Source server: PostgreSQL 18.7
+  - `pg_dump` client: PostgreSQL 18.6
+  - SHA-256:
+    `D1D95E67436F6DE3FEF33DDB3F8309B8799331FEF1AE9F3067E17F488F809EB1`
+- The local PostgreSQL server is 18.6. A direct `pg_restore` into it failed
+  because the 18.7 source archive contains `pg_attver` metadata parameters
+  unknown to PostgreSQL 18.6. This is a target-version compatibility issue,
+  not a damaged archive.
+- A safe compatibility restore was performed into a newly created, separate,
+  empty local database. The archive was extracted to SQL, only 555
+  `pg_attver` metadata assignments were removed, and the resulting SQL was
+  restored in one transaction with `ON_ERROR_STOP`.
+- The compatibility restore passed and recreated:
+  - 36 public tables
+  - 14 sequences
+  - 224 indexes
+  - 56 validated foreign keys
+  - 64 Django migration records
+- The restored database contains 0 application rows in its user,
+  application, document, scholarship, and opportunity tables. It contains
+  Django reference/system rows (`auth_permission`, `django_content_type`,
+  and migration records). This is evidence about the supplied backup, not a
+  claim about any other database state.
+
+### Production configuration and local database scope
+
+The local `backend/.env` does not contain a `DATABASE_URL`; it contains only
+local `DB_*` development values. The local database therefore cannot prove
+which database the live Render service uses, and a local database failure does
+not block deployment when the live service is healthy.
+
+The repository's [render.yaml](./render.yaml) declares `DATABASE_URL` with
+`sync: false`, so the actual value is dashboard-managed and not committed.
+The current Render dashboard was inaccessible from the shared browser session
+and no Render API credential is available in the process environment.
+Consequently, the live `DATABASE_URL` identity cannot yet be proved to point
+to `goferrr` from local evidence alone. The live health response and public
+API behavior are valid production evidence, but they do not reveal the
+database name or connection URL.
+
+The `render.yaml` web-service start command now launches Gunicorn only.
+Automatic `migrate --noinput` and `bootstrap_initial_admin` execution were
+removed from the local Blueprint. This is a prepared safety change only;
+the actual Render dashboard start command remains unknown until the service
+configuration is inspected.
+
+### Migration plan and safety
+
+The current migration plan was run against the restored database, not Render:
+
+```text
+accounts.0005_alter_phoneverificationchallenge_provider_message_sid
+destinations.0002_destination_is_active
+opportunities.0010_alter_opportunity_status
+scholarships.0008_alter_scholarship_status
+universities.0002_university_is_active
+```
+
+The generated PostgreSQL SQL contains no `DROP`, `DELETE`, `TRUNCATE`, or
+`RunSQL` operation:
+
+- `accounts.0005`: expands `provider_message_sid` from `varchar(34)` to
+  `varchar(128)`. This is an `ALTER COLUMN TYPE`, not a destructive operation,
+  but it can fail if a production value exceeds 128 characters.
+- `destinations.0002`: adds `is_active boolean DEFAULT true NOT NULL`, then
+  removes the database default.
+- `universities.0002`: adds the same boolean column.
+- `opportunities.0010` and `scholarships.0008`: both are no-op SQL changes for
+  the restored database because only model choice metadata changed.
+
+The supplied backup has no rows in the affected application tables, so this
+specific restore does not exercise existing-row behavior. The actual Render
+production migration plan and its row values have not been queried. Do not
+apply migrations until that read-only check and a final backup are approved.
+
+### Remaining deployment blockers
+
+1. **Private media is unverified.** The database dump contains file references,
+   not uploaded document bytes. The actual Render `STORAGE_BACKEND` and bucket
+   or local media location are unknown. `render.yaml` comments describe local
+   storage on ephemeral disk, but the dashboard value is not verified. A
+   private media export and file-reference verification remain required.
+2. **Actual production migration state is unverified.** The restored backup
+   has five pending migrations, and live destination/university probes provide
+   evidence that their `is_active` fields already exist. The live Render
+   database has not been queried directly for `django_migrations`, so run
+   `migrate --plan` against the live database in read-only mode and review it
+   before deployment.
+3. **Actual hosting costs are unverified.** The repository declares the API
+   web service as `plan: free` and three cron services as `plan: starter`.
+   Current official Render pricing says cron jobs have a minimum monthly
+   charge of $1 per cron service. If all three declared cron services are
+   active and billed, the documented lower bound is **$3/month**. The actual
+   dashboard plan, database plan, billing state, and any usage charges remain
+   unknown. Do not create or change paid resources without approval.
+4. **Vercel plan is unverified.** Official Vercel pricing lists a free Hobby
+   plan, but the existing project's actual account plan and usage are unknown.
+5. **Render database plan is unverified.** The database has the user-reported
+   expiration warning for January 9, 2027. Official Render free PostgreSQL
+   documentation says a free database expires 30 days after creation and has
+   no backups, but this database's actual plan cannot be inferred from the
+   warning. Confirm the plan and billing in the Render dashboard.
+
+### Safe next steps
+
+1. In the Render dashboard, confirm `goferrr`'s plan, status, PostgreSQL
+   version, size, expiration, current billing, and the web service's actual
+   `DATABASE_URL` value. Do not display or copy the URL into chat. Confirm
+   that the service points to `goferrr`, not a replacement database.
+2. Confirm the actual `STORAGE_BACKEND` and private media location. Export
+   media separately, preserve relative paths, and verify that every document
+   row resolves to a private file.
+3. Run a read-only `python manage.py migrate --plan` against the live Render
+   database using a protected `DATABASE_URL`. Compare that plan with the five
+   migrations reviewed above. Do not use the local `DB_*` settings.
+4. Confirm the actual Vercel/Render plan and monthly usage in both dashboards.
+   Do not activate paid resources or upgrade accounts.
+5. Only after the above checks, request explicit approval for a production
+   migration or deployment. No production change is authorized by this report.
+   When approved, deploy the current revision to the existing Render service
+   and Vercel project, then verify health, login/cookie/CSRF behavior,
+   private document access, and the existing media storage.
+
+Official pricing references:
+
+- [Render pricing](https://render.com/pricing)
+- [Render cron jobs](https://render.com/docs/cronjobs)
+- [Render free-instance limitations](https://render.com/docs/free)
+- [Vercel pricing](https://vercel.com/pricing)
+
+---
+
+## HISTORICAL ASSESSMENT BELOW
+
+The assessment below records an earlier state and may contain obsolete
+test counts, blockers, and configuration claims. Use the current evidence
+update above for the latest deployment decision.
+
 **Assessment Date:** 2026-11-02  
 **Assessment Version:** 1.0  
 **Platform Version:** Master branch  

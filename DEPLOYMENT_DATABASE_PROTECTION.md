@@ -1,5 +1,13 @@
 # Database Protection & Backup Strategy
 
+> **Historical guidance—do not execute the commands in this document.** Some
+> examples use `$DATABASE_URL` directly or restore into the source database,
+> and the plan/backup claims are not verified for the current Render account.
+> Follow the safer
+> [production backup and recovery runbook](./deploy/PRODUCTION_BACKUP_RECOVERY.md)
+> instead. Never use `restore_database.sh` for a restore rehearsal; it uses
+> `--clean` and can delete existing database objects.
+
 **Date**: November 21, 2026  
 **Database**: PostgreSQL (gofere-db on Render)  
 **Current Local Migrations**: All applied (56 total migrations)
