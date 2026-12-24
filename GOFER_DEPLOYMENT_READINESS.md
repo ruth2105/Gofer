@@ -2,16 +2,55 @@
 
 ## CURRENT EVIDENCE UPDATE — 2026-12-24
 
-**Current deployment decision:** **DO NOT DEPLOY YET**
+**Current deployment decision:** **DEPLOYED — database preserved; media and
+production migration plan remain approval-gated**
 
 This section supersedes the older assessment below for the current evidence.
 It is a readiness update, not a new hosting audit.
 
+### Live deployment evidence — 2026-12-24
+
+- GitHub commit: `48ff0df94db84a86cace0caf768272a4ff9c3bd2`
+- Render deployment:
+  `dep-dcmbg8ks728c738bnvq0`
+  - Status: **Deploy succeeded | Live**
+  - Source: `48ff0df` on `master`
+  - Start command: Gunicorn only
+  - No `migrate --noinput`
+  - No `bootstrap_initial_admin`
+- Vercel production deployment:
+  - Status: **Ready**
+  - Source: `48ff0df` on `master`
+  - Production URL: `https://gofergxam.vercel.app`
+  - Deployment URL:
+    `https://gofergxam-24y59qwgf-ruthmesfin29-9947s-projects.vercel.app`
+- Render API URL:
+  `https://gofere-api-ruth2105.onrender.com`
+- Direct Render health: **HTTP 200**
+- Vercel same-origin health proxy: **HTTP 200**
+- Frontend homepage: **HTTP 200**
+- Frontend student login page: **HTTP 200**
+- Frontend scholarships page: **HTTP 200**
+- Frontend opportunities page: **HTTP 200**
+- Admin and consultant pages: **HTTP 307** to their authentication flow
+- Direct and proxied invalid-login requests:
+  - CSRF cookie/token accepted
+  - Login route reached
+  - Invalid credentials rejected with **HTTP 400**
+- A Render build failure was fixed safely:
+  - `STATIC_ROOT` was set to the writable relative path `staticfiles`
+  - The live service was redeployed
+  - No database or paid-resource change was made
+- A login CSRF failure was fixed safely:
+  - `CSRF_TRUSTED_ORIGINS` now includes `gofergxam.vercel.app`
+  - The live service was redeployed
+  - Invalid-login verification passed through both direct and proxied routes
+
 ### What is now verified
 
 - The current checkout is `master` at
-  `16a314097fcf1b042f7a54a25be543f3286d0759`, aligned with `origin/master`.
-- The application worktree was clean before this readiness update.
+  `48ff0df94db84a86cace0caf768272a4ff9c3bd2`, aligned with `origin/master`.
+- The application worktree was clean before this deployment report update.
 - Frontend ESLint, 14 frontend Node tests, TypeScript checking, and the
   Next.js production build passed.
 - Django ran 484 tests with 1 skipped, passed the test-settings system check,
@@ -113,17 +152,25 @@ apply migrations until that read-only check and a final backup are approved.
 
 ### Remaining deployment blockers
 
-1. **Private media is unverified.** The database dump contains file references,
+1. **Private media is not yet persistent.** The database dump contains file references,
    not uploaded document bytes. The actual Render `STORAGE_BACKEND` and bucket
    or local media location are unknown. `render.yaml` comments describe local
    storage on ephemeral disk, but the dashboard value is not verified. A
    private media export and file-reference verification remain required.
+   The live Render environment currently has no `STORAGE_BACKEND` variable,
+   so production settings fall back to `LOCAL`. That is unsafe for private
+   documents on a free Render web service because local files are lost on
+   redeploy/restart/spin-down. Do not accept new private documents as durable
+   until persistent storage is configured and a private media backup/restore
+   test has passed. Exact approval needed: authorize configuration of an
+   existing persistent storage provider, including credentials and a media
+   export/verification procedure. Do not upgrade or activate a paid service.
 2. **Actual production migration state is unverified.** The restored backup
    has five pending migrations, and live destination/university probes provide
    evidence that their `is_active` fields already exist. The live Render
    database has not been queried directly for `django_migrations`, so run
    `migrate --plan` against the live database in read-only mode and review it
-   before deployment.
+   before a migration is approved.
 3. **Actual hosting costs are unverified.** The repository declares the API
    web service as `plan: free` and three cron services as `plan: starter`.
    Current official Render pricing says cron jobs have a minimum monthly
@@ -145,19 +192,22 @@ apply migrations until that read-only check and a final backup are approved.
    version, size, expiration, current billing, and the web service's actual
    `DATABASE_URL` value. Do not display or copy the URL into chat. Confirm
    that the service points to `goferrr`, not a replacement database.
-2. Confirm the actual `STORAGE_BACKEND` and private media location. Export
-   media separately, preserve relative paths, and verify that every document
-   row resolves to a private file.
+2. Approve a persistent private-media configuration only if the existing
+   provider credentials and bucket/container are available. Export media
+   separately, preserve relative paths, verify that every document row
+   resolves to a private file, and test a media restore. Do not activate a
+   paid plan or paid storage fallback.
 3. Run a read-only `python manage.py migrate --plan` against the live Render
    database using a protected `DATABASE_URL`. Compare that plan with the five
    migrations reviewed above. Do not use the local `DB_*` settings.
 4. Confirm the actual Vercel/Render plan and monthly usage in both dashboards.
    Do not activate paid resources or upgrade accounts.
-5. Only after the above checks, request explicit approval for a production
-   migration or deployment. No production change is authorized by this report.
-   When approved, deploy the current revision to the existing Render service
-   and Vercel project, then verify health, login/cookie/CSRF behavior,
-   private document access, and the existing media storage.
+5. The current backend and frontend deployment is live. No production
+   migration was applied. Only after the above checks, request explicit
+   approval for a production migration or storage change. A production
+   migration requires a live read-only migration plan, a final backup, and
+   explicit approval. A storage change requires existing provider credentials,
+   a media export, and a restore test.
 
 Official pricing references:
 
