@@ -174,11 +174,8 @@ class BrevoEmailBackendTests(SimpleTestCase):
         self.assertEqual(str(raised.exception), 'Email delivery failed.')
         self.assertIsNone(raised.exception.__cause__)
         self.assertNotIn('sensitive', str(raised.exception))
-        self.assertEqual(logs.records[0].provider_status, 400)
-        self.assertEqual(
-            logs.records[0].provider_message,
-            'unrecognised IP address',
-        )
+        self.assertIn('status=400', logs.output[0])
+        self.assertIn('unrecognised IP address', logs.output[0])
         mock_https.return_value.close.assert_called_once()
 
     @override_settings(BREVO_API_KEY='test-api-key')

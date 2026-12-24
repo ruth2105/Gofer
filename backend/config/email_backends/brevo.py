@@ -62,11 +62,10 @@ class BrevoEmailBackend(BaseEmailBackend):
                 response_body = response.read()
                 provider_message = self._provider_message(response_body)
                 logger.warning(
-                    'Brevo rejected a transactional email',
-                    extra={
-                        'provider_status': response.status,
-                        'provider_message': provider_message,
-                    },
+                    'Brevo rejected a transactional email '
+                    'status=%s message=%s',
+                    response.status,
+                    provider_message,
                 )
                 raise BrevoEmailBackendError('Email delivery failed.')
         finally:
