@@ -26,10 +26,12 @@ class CookieJWTAuthentication(JWTAuthentication):
 
     @staticmethod
     def require_verified_student(user):
-        if user.is_student and not user.is_verified:
-            raise AuthenticationFailed(
-                'Please verify your email before using your account.'
-            )
+        # TEMPORARY: Email verification disabled while fixing email delivery
+        pass
+        # if user.is_student and not user.is_verified:
+        #     raise AuthenticationFailed(
+        #         'Please verify your email before using your account.'
+        #     )
 
     @staticmethod
     def enforce_csrf(request):
