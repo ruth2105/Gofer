@@ -93,7 +93,9 @@ def get_public_scholarships():
         application_deadline__gte=date.today(),
     ).filter(
         Exists(valid_source_records),
-        ~Exists(invalid_source_records),
+        # Removed ~Exists(invalid_source_records) - too strict
+        # A scholarship should be visible if it has at least ONE valid source
+        # Historical/expired sources don't invalidate current validity
     )
 
 
