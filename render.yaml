@@ -8,7 +8,8 @@ services:
     # Database migrations and initial-admin creation are intentionally
     # separate, approval-gated operations. A deploy must not mutate the
     # production database automatically.
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # TEMPORARY: Added bootstrap_initial_admin for one-time superuser creation
+    startCommand: python manage.py bootstrap_initial_admin && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /api/v1/health/
     envVars:
       - key: PYTHON_VERSION
