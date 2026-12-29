@@ -48,6 +48,7 @@ export default function HomePage() {
   );
   
   useEffect(() => {
+    if (!mounted) return;
     let active = true;
     getScholarships()
       .then((items) => {
@@ -63,9 +64,10 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
+    if (!mounted) return;
     let active = true;
     getDestinations()
       .then((items) => {
@@ -81,9 +83,10 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
+    if (!mounted) return;
     let active = true;
     api.opportunities.list({ page: 1, ordering: '-created_at' })
     .then((response) => {
@@ -103,7 +106,7 @@ export default function HomePage() {
     return () => {
     active = false;
     };
-  }, []);
+  }, [mounted]);
 
   return (
     <div className="min-h-screen flex flex-col bg-white">

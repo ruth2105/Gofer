@@ -24,9 +24,8 @@ def create_student_profile(sender, instance, created, **kwargs):
     if created and instance.role == 'STUDENT':
         StudentProfile.objects.get_or_create(user=instance)
         logger.info(
-            'StudentProfile auto-created for user_id=%s email=%s',
+            'StudentProfile auto-created for user_id=%s',
             instance.pk,
-            instance.email,
         )
 
 

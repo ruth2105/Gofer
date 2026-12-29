@@ -114,6 +114,7 @@ export default function ScholarshipsPage() {
   const appliedFilters = mounted ? appliedFilterState : EMPTY_FILTERS;
 
   useEffect(() => {
+    if (!mounted) return;
     let active = true;
     getScholarshipPage({
       page,
@@ -141,10 +142,10 @@ export default function ScholarshipsPage() {
     return () => {
       active = false;
     };
-  }, [appliedFilters, page, retryCount]);
+  }, [mounted, appliedFilters, page, retryCount]);
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'development') return;
+    if (process.env.NODE_ENV !== 'development' || !mounted) return;
 
     let active = true;
     api.scholarships.previewRecords()
@@ -165,7 +166,7 @@ export default function ScholarshipsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [mounted]);
 
   const submitFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

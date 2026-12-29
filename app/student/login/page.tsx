@@ -14,6 +14,7 @@ import { getApiErrorMessage } from '@/lib/api/errors';
 import { getSafeLoginDestination } from '@/lib/auth/access';
 
 function getLoginNotice(): string {
+  if (typeof window === 'undefined') return '';
   const reason = new URLSearchParams(window.location.search).get('reason');
   if (reason === 'session_expired') return 'Your session expired. Sign in again to continue.';
   if (reason === 'auth_required') return 'Sign in to access that page.';
@@ -22,6 +23,7 @@ function getLoginNotice(): string {
 }
 
 function subscribeToNavigation(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
   window.addEventListener('popstate', callback);
   return () => window.removeEventListener('popstate', callback);
 }
@@ -62,8 +64,10 @@ export default function StudentLoginPage() {
     setErrorMessage('');
     try {
       const { user } = await api.auth.login({ email, password });
-      const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(getSafeLoginDestination(next, user.role, window.location.origin));
+      const next = typeof window !== 'undefined' 
+        ? new URLSearchParams(window.location.search).get('next')
+        : null;
+      router.replace(getSafeLoginDestination(next, user.role, typeof window !== 'undefined' ? window.location.origin : ''));
     } catch (error: unknown) {
       const message = getApiErrorMessage(error, 'Sign in failed. Please check your details and try again.');
       setErrorMessage(message);
