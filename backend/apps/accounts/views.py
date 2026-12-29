@@ -520,10 +520,11 @@ class CookieTokenRefreshView(APIView):
         else:
             user = User.objects.filter(pk=user_id).first()
 
+        # TEMPORARY: Email verification disabled while fixing email delivery
         if (
             user is None
             or not user.is_active
-            or (user.is_student and not user.is_verified)
+            # or (user.is_student and not user.is_verified)
         ):
             response = Response(
                 {'error': 'Session expired. Please sign in again.'},
