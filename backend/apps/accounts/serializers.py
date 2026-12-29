@@ -90,10 +90,11 @@ class UserLoginSerializer(serializers.Serializer):
             if not user:
                 raise serializers.ValidationError('Invalid email or password.')
 
-            if user.is_student and not user.is_verified:
-                raise PermissionDenied(
-                    'Please verify your email before signing in.'
-                )
+            # TEMPORARY: Email verification disabled while fixing email delivery
+            # if user.is_student and not user.is_verified:
+            #     raise PermissionDenied(
+            #         'Please verify your email before signing in.'
+            #     )
             
             attrs['user'] = user
             return attrs
