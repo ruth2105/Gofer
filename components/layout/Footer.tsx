@@ -33,7 +33,7 @@ export const Footer: React.FC = () => {
               <BrandLogo variant="dark" />
             </Link>
             <p className="mb-4 text-sm text-gray-300">
-              Educational information and consultancy support for students exploring study abroad.
+              Educational information and consultancy support for learners exploring study abroad opportunities.
             </p>
             <a
               href="https://t.me/Goferexam_bot"

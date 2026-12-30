@@ -116,7 +116,7 @@ export default function UniversityDetail({ id }: { id: string }) {
     ['Application fee', formatUsd(university.application_fee)],
     ['Acceptance rate', university.acceptance_rate ? `${university.acceptance_rate}%` : 'Not provided'],
     ['Minimum GPA', university.minimum_gpa || 'Not provided'],
-    ['International students', university.international_students.toLocaleString()],
+    ['International enrollment', university.international_students.toLocaleString()],
   ];
 
   return (

@@ -34,7 +34,8 @@ export const Navigation: React.FC = () => {
 
   const navLinks = [
     { href: '/', label: 'Home' },
-    { href: '/opportunities', label: 'Discover Opportunities' },
+    { href: '/global-opportunities', label: 'Global Opportunities' },
+    { href: '/scholarships', label: 'Scholarships' },
     { href: '/study-abroad', label: 'Study Abroad' },
     { href: '/services', label: 'Services' },
   ];
@@ -156,7 +157,7 @@ export const Navigation: React.FC = () => {
                 </Link>
                 <Link href="/student/register">
                   <Button variant="primary" size="sm">
-                    Get Started
+                    Create Account
                   </Button>
                 </Link>
               </>
@@ -248,7 +249,7 @@ export const Navigation: React.FC = () => {
                 </Link>
                 <Link href="/student/register" className="block" onClick={() => setIsOpen(false)}>
                   <Button variant="primary" size="md" className="w-full">
-                    Get Started
+                    Create Account
                   </Button>
                 </Link>
               </>

@@ -547,10 +547,10 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <SectionHeading
             eyebrow="Study abroad"
-            title="Where Students Choose to Study"
+            title="Popular Study Destinations"
             description={destinationsError
               ? 'The destination directory is temporarily unavailable. Browse current official programme references instead.'
-              : 'Compare popular destinations for international students.'}
+              : 'Compare popular destinations for international education.'}
           />
           
           {destinationsLoading ? (
@@ -623,7 +623,7 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* How It Works - Clear Student Journey */}
+      {/* How It Works - Clear User Journey */}
       <section className="border-y border-gray-200 bg-brand-light py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl mx-auto">

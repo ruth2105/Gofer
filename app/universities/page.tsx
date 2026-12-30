@@ -158,7 +158,7 @@ export default function UniversitiesPage() {
                         <dd className="font-medium text-gray-900">{formatTuition(university.tuition_fee)}</dd>
                       </div>
                       <div>
-                        <dt className="text-gray-500">International students</dt>
+                        <dt className="text-gray-500">International enrollment</dt>
                         <dd className="font-medium text-gray-900">
                           {university.international_students.toLocaleString()}
                         </dd>
