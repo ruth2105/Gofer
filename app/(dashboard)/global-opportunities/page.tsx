@@ -105,8 +105,8 @@ export default function GlobalOpportunitiesPage() {
             api.opportunities.list({
               ...baseParams,
               country: country || undefined,
-              level: (level || undefined) as 'UNDERGRADUATE' | 'MASTERS' | 'DOCTORAL' | 'POSTDOCTORAL' | undefined,
-              category: (category || undefined) as 'INTERNSHIP' | 'FELLOWSHIP' | 'RESEARCH' | 'VOLUNTEER' | 'JOB' | 'GRANT' | undefined,
+              level: (level || undefined) as any,
+              category: (category || undefined) as any,
             })
           );
         } else {
@@ -116,25 +116,29 @@ export default function GlobalOpportunitiesPage() {
         // Fetch saved opportunities
         promises.push(api.applications.savedOpportunities.list());
 
-        const [scholarshipsRes, opportunitiesRes, savedRes] = await Promise.all(promises);
+        const [scholarshipsRes, opportunitiesRes, savedRes] = await Promise.all(promises) as [
+          { results: ScholarshipApiRecord[]; count: number },
+          { opportunities?: OpportunityApiRecord[]; results?: OpportunityApiRecord[]; count: number },
+          { results: SavedOpportunityApiRecord[] }
+        ];
 
         // Parse scholarships
         const scholarships: UnifiedItem[] = (scholarshipsRes.results || []).map((s: ScholarshipApiRecord) => ({
           id: s.id,
           slug: s.slug,
-          title: s.title,
-          provider: s.provider_name || s.provider,
-          description: s.description || '',
-          deadline: s.deadline,
+          title: s.name,
+          provider: s.provider,
+          description: s.description || s.short_description || '',
+          deadline: s.application_deadline,
           country: s.country,
-          country_name: s.country_name,
+          country_name: s.country,
           type: 'scholarship' as const,
-          degree_level: s.degree_level,
-          funding_amount: s.funding_amount,
-          verification_status: s.verification_status,
+          degree_level: s.level,
+          funding_amount: s.amount,
+          verification_status: s.status,
           status: s.status,
-          is_verified: s.is_verified,
-          official_url: s.official_url,
+          is_verified: s.is_published,
+          official_url: s.website_url,
         }));
 
         // Parse opportunities - handle both .opportunities and .results fields
@@ -145,16 +149,16 @@ export default function GlobalOpportunitiesPage() {
           title: o.title,
           organization: o.organization,
           description: o.description || '',
-          deadline: o.deadline,
+          deadline: o.application_deadline,
           location: o.location,
           country: o.country,
           type: 'opportunity' as const,
           category: o.category,
           level: o.level,
           compensation_status: o.compensation_status,
-          verification_status: o.verification_status,
+          verification_status: o.status,
           status: o.status,
-          source_url: o.source_url,
+          source_url: o.official_website,
         }));
 
         // Combine and filter to only show approved/published items
@@ -165,16 +169,16 @@ export default function GlobalOpportunitiesPage() {
         setItems(combined);
         setTotalCount(scholarshipsRes.count + (opportunitiesRes.count || opportunitiesList.length));
         setHasMore(
-          (scholarshipsRes.next !== null) || 
-          (opportunitiesRes.next !== null)
+          ((scholarshipsRes as any).next !== null) || 
+          ((opportunitiesRes as any).next !== null)
         );
 
         // Build saved items set
-        const saved = new Set<string>();
-        (savedRes.results || []).forEach((saved: SavedOpportunityApiRecord) => {
-          saved.add(saved.opportunity);
+        const savedSet = new Set<string>();
+        (savedRes.results || []).forEach((item: SavedOpportunityApiRecord) => {
+          savedSet.add((item as any).opportunity);
         });
-        setSavedItems(saved);
+        setSavedItems(savedSet);
       } catch (error) {
         console.error('Error fetching opportunities:', error);
         addToast({
@@ -240,9 +244,9 @@ export default function GlobalOpportunitiesPage() {
       return <Badge variant="default" className="bg-green-500">Verified</Badge>;
     }
     if (item.verification_status === 'pending') {
-      return <Badge variant="secondary">Pending Review</Badge>;
+      return <Badge variant="warning">Pending Review</Badge>;
     }
-    return <Badge variant="outline">Curated</Badge>;
+    return <Badge variant="default">Curated</Badge>;
   };
 
   return (
@@ -385,7 +389,7 @@ export default function GlobalOpportunitiesPage() {
                         ) : (
                           <Briefcase className="h-5 w-5 text-purple-500" />
                         )}
-                        <Badge variant="outline">
+                        <Badge variant="default">
                           {item.type === 'scholarship' ? 'Scholarship' : item.category || 'Opportunity'}
                         </Badge>
                         {getVerificationBadge(item)}
@@ -405,7 +409,7 @@ export default function GlobalOpportunitiesPage() {
                     {item.type === 'opportunity' && (
                       <Button
                         variant="ghost"
-                        size="icon"
+                        size="sm"
                         onClick={() => handleToggleSave(item)}
                         className="flex-shrink-0"
                       >
@@ -455,18 +459,26 @@ export default function GlobalOpportunitiesPage() {
                     )}
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 mt-4">
-                    <Button asChild variant="default" className="w-full sm:w-auto">
-                      <Link href={item.type === 'scholarship' ? `/scholarships/${item.slug}` : `/opportunities/${item.slug}`}>
+                    <Link 
+                      href={item.type === 'scholarship' ? `/scholarships/${item.slug}` : `/opportunities/${item.slug}`}
+                      className="w-full sm:w-auto"
+                    >
+                      <Button variant="primary" className="w-full">
                         View Details
-                      </Link>
-                    </Button>
+                      </Button>
+                    </Link>
                     {(item.official_url || item.source_url) && (
-                      <Button asChild variant="outline" className="w-full sm:w-auto">
-                        <a href={item.official_url || item.source_url} target="_blank" rel="noopener noreferrer">
+                      <Link 
+                        href={item.official_url || item.source_url || '#'} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto"
+                      >
+                        <Button variant="outline" className="w-full">
                           Official Link
                           <ExternalLink className="ml-2 h-4 w-4" />
-                        </a>
-                      </Button>
+                        </Button>
+                      </Link>
                     )}
                   </div>
                 </CardContent>

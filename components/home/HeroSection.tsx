@@ -68,12 +68,9 @@ export const HeroSection: React.FC = () => {
                   size="lg"
                   variant="outline"
                   className="w-full sm:w-auto border-white text-white hover:bg-white/10 font-semibold"
-                >
-                  Create Account
-                </Button>
                   rightIcon={<Sparkles className="h-5 w-5" />}
                 >
-                  Create Free Account
+                  Create Account
                 </Button>
               </Link>
             </div>

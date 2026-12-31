@@ -7,7 +7,7 @@ import type { SavedOpportunityApiRecord, OpportunityApiRecord } from '@/lib/api/
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { Textarea } from '@/components/ui/Textarea';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -163,7 +163,7 @@ export default function SavedOpportunitiesPage() {
     >
 {savedOpportunities.length === 0 ? (
         <EmptyState
-          icon={<Bookmark className="h-12 w-12" />}
+          icon={Bookmark}
           title="No saved opportunities yet"
           description="Start discovering and saving opportunities that interest you"
           action={{
@@ -183,7 +183,7 @@ export default function SavedOpportunitiesPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">
                         {getStatusBadge(saved.status)}
-                        <Badge variant="outline">
+                        <Badge variant="default">
                           {opportunity?.category || 'Opportunity'}
                         </Badge>
                       </div>
@@ -207,7 +207,7 @@ export default function SavedOpportunitiesPage() {
                     </div>
                     <Button
                       variant="ghost"
-                      size="icon"
+                      size="sm"
                       onClick={() => setDeleteConfirmId(saved.id)}
                       className="flex-shrink-0"
                     >
@@ -228,10 +228,10 @@ export default function SavedOpportunitiesPage() {
                             <span>{opportunity.location}</span>
                           </div>
                         )}
-                        {opportunity.deadline && (
+                        {opportunity.application_deadline && (
                           <div className="flex items-center gap-1">
                             <Calendar className="h-4 w-4" />
-                            <span>Deadline: {new Date(opportunity.deadline).toLocaleDateString()}</span>
+                            <span>Deadline: {new Date(opportunity.application_deadline).toLocaleString()}</span>
                           </div>
                         )}
                       </div>
@@ -316,18 +316,23 @@ export default function SavedOpportunitiesPage() {
                   <div className="flex flex-col sm:flex-row gap-2">
                     {opportunity && (
                       <>
-                        <Button asChild variant="default" className="w-full sm:w-auto">
-                          <Link href={`/opportunities/${opportunity.slug}`}>
+                        <Link href={`/opportunities/${opportunity.slug}`} className="w-full sm:w-auto">
+                          <Button variant="primary" className="w-full">
                             View Details
-                          </Link>
-                        </Button>
-                        {opportunity.source_url && (
-                          <Button asChild variant="outline" className="w-full sm:w-auto">
-                            <a href={opportunity.source_url} target="_blank" rel="noopener noreferrer">
+                          </Button>
+                        </Link>
+                        {opportunity.official_website && (
+                          <Link 
+                            href={opportunity.official_website} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="w-full sm:w-auto"
+                          >
+                            <Button variant="outline" className="w-full">
                               Official Link
                               <ExternalLink className="ml-2 h-4 w-4" />
-                            </a>
-                          </Button>
+                            </Button>
+                          </Link>
                         )}
                       </>
                     )}
@@ -355,8 +360,8 @@ export default function SavedOpportunitiesPage() {
           }}
           title="Remove saved opportunity"
           description="Are you sure you want to remove this opportunity from your saved list? This action cannot be undone."
-          confirmText="Remove"
-          cancelText="Cancel"
+          confirmLabel="Remove"
+          cancelLabel="Cancel"
         />
       )}
       

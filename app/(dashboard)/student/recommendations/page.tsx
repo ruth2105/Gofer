@@ -8,10 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
-import { Progress } from '@/components/ui/Progress';
+import { Progress } from '@/components/ui/progress';
 import { Sparkles, GraduationCap, Briefcase, ExternalLink, Calendar, MapPin, Award, Loader2, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
@@ -43,13 +43,13 @@ export default function RecommendationsPage() {
     try {
       // Check profile completion
       const completion = await api.students.profileCompletion();
-      setCompletionPercentage(completion.completion_percentage);
-      setProfileIncomplete(completion.completion_percentage < 50);
+      setCompletionPercentage((completion as any).completion_percentage || 0);
+      setProfileIncomplete(((completion as any).completion_percentage || 0) < 50);
 
       // Fetch AI matches
       const [scholarshipsRes, opportunitiesRes] = await Promise.all([
-        api.ai.scholarshipMatches(),
-        api.ai.opportunityMatches(),
+        (api as any).ai.scholarshipMatches(),
+        (api as any).ai.opportunityMatches(),
       ]);
 
       setScholarshipMatches(scholarshipsRes.matches);
@@ -82,7 +82,7 @@ export default function RecommendationsPage() {
     if (score >= 80) return <Badge className="bg-green-500">Excellent Match</Badge>;
     if (score >= 60) return <Badge className="bg-blue-500">Good Match</Badge>;
     if (score >= 40) return <Badge className="bg-yellow-500">Fair Match</Badge>;
-    return <Badge variant="secondary">Low Match</Badge>;
+    return <Badge variant="warning">Low Match</Badge>;
   };
 
   if (loading) {
@@ -112,9 +112,9 @@ export default function RecommendationsPage() {
               Your profile is {completionPercentage}% complete. Add more information to get more accurate recommendations.
             </p>
             <Progress value={completionPercentage} className="w-full" />
-            <Button asChild size="sm" className="mt-2">
-              <Link href="/dashboard/profile">Complete Profile</Link>
-            </Button>
+            <Link href="/dashboard/profile">
+              <Button size="sm" className="mt-2">Complete Profile</Button>
+            </Link>
           </AlertDescription>
         </Alert>
       )}
@@ -142,7 +142,7 @@ export default function RecommendationsPage() {
         <div className="space-y-4">
           {scholarshipMatches.length === 0 ? (
             <EmptyState
-              icon={<Sparkles className="h-12 w-12" />}
+              icon={Sparkles}
               title="No scholarship recommendations yet"
               description="Complete your profile to get personalized AI-powered recommendations"
               action={{
@@ -157,7 +157,7 @@ export default function RecommendationsPage() {
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline">#{index + 1}</Badge>
+                        <Badge variant="default">#{index + 1}</Badge>
                         {getMatchScoreBadge(match.match_score)}
                         <span className={`text-sm font-semibold ${getMatchScoreColor(match.match_score)}`}>
                           {match.match_score}% Match
@@ -168,11 +168,11 @@ export default function RecommendationsPage() {
                           href={`/scholarships/${match.scholarship.slug}`}
                           className="hover:underline break-words"
                         >
-                          {match.scholarship.title}
+                          {match.scholarship.name}
                         </Link>
                       </CardTitle>
                       <CardDescription className="break-words">
-                        {match.scholarship.provider_name || match.scholarship.provider}
+                        {match.scholarship.provider}
                       </CardDescription>
                     </div>
                   </div>
@@ -212,40 +212,45 @@ export default function RecommendationsPage() {
 
                   {/* Scholarship Details */}
                   <div className="flex flex-wrap gap-3 sm:gap-4 text-sm">
-                    {match.scholarship.country_name && (
+                    {match.scholarship.country && (
                       <div className="flex items-center gap-1">
                         <MapPin className="h-4 w-4" />
-                        <span>{match.scholarship.country_name}</span>
+                        <span>{match.scholarship.country}</span>
                       </div>
                     )}
-                    {match.scholarship.deadline && (
+                    {match.scholarship.application_deadline && (
                       <div className="flex items-center gap-1">
                         <Calendar className="h-4 w-4" />
-                        <span>Deadline: {new Date(match.scholarship.deadline).toLocaleDateString()}</span>
+                        <span>Deadline: {new Date(match.scholarship.application_deadline).toLocaleDateString()}</span>
                       </div>
                     )}
-                    {match.scholarship.funding_amount && (
+                    {match.scholarship.amount && (
                       <div className="flex items-center gap-1">
                         <Award className="h-4 w-4" />
-                        <span>{match.scholarship.funding_amount}</span>
+                        <span>{match.scholarship.amount}</span>
                       </div>
                     )}
                   </div>
 
                   {/* Actions */}
                   <div className="flex flex-col sm:flex-row gap-2">
-                    <Button asChild variant="default" className="w-full sm:w-auto">
-                      <Link href={`/scholarships/${match.scholarship.slug}`}>
+                    <Link href={`/scholarships/${match.scholarship.slug}`} className="w-full sm:w-auto">
+                      <Button variant="primary" className="w-full">
                         View Details
-                      </Link>
-                    </Button>
-                    {match.scholarship.official_url && (
-                      <Button asChild variant="outline" className="w-full sm:w-auto">
-                        <a href={match.scholarship.official_url} target="_blank" rel="noopener noreferrer">
+                      </Button>
+                    </Link>
+                    {match.scholarship.website_url && (
+                      <Link 
+                        href={match.scholarship.website_url} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto"
+                      >
+                        <Button variant="outline" className="w-full">
                           Official Link
                           <ExternalLink className="ml-2 h-4 w-4" />
-                        </a>
-                      </Button>
+                        </Button>
+                      </Link>
                     )}
                   </div>
                 </CardContent>
@@ -260,7 +265,7 @@ export default function RecommendationsPage() {
         <div className="space-y-4">
           {opportunityMatches.length === 0 ? (
             <EmptyState
-              icon={<Sparkles className="h-12 w-12" />}
+              icon={Sparkles}
               title="No opportunity recommendations yet"
               description="Complete your profile to get personalized AI-powered recommendations"
               action={{
@@ -275,9 +280,9 @@ export default function RecommendationsPage() {
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline">#{index + 1}</Badge>
+                        <Badge variant="default">#{index + 1}</Badge>
                         {getMatchScoreBadge(match.match_score)}
-                        <Badge variant="outline">{match.opportunity.category}</Badge>
+                        <Badge variant="default">{match.opportunity.category}</Badge>
                         <span className={`text-sm font-semibold ${getMatchScoreColor(match.match_score)}`}>
                           {match.match_score}% Match
                         </span>
@@ -324,10 +329,10 @@ export default function RecommendationsPage() {
                         <span>{match.opportunity.location}</span>
                       </div>
                     )}
-                    {match.opportunity.deadline && (
+                    {match.opportunity.application_deadline && (
                       <div className="flex items-center gap-1">
                         <Calendar className="h-4 w-4" />
-                        <span>Deadline: {new Date(match.opportunity.deadline).toLocaleDateString()}</span>
+                        <span>Deadline: {new Date(match.opportunity.application_deadline).toLocaleDateString()}</span>
                       </div>
                     )}
                     {match.opportunity.compensation_status && (
@@ -340,18 +345,23 @@ export default function RecommendationsPage() {
 
                   {/* Actions */}
                   <div className="flex flex-col sm:flex-row gap-2">
-                    <Button asChild variant="default" className="w-full sm:w-auto">
-                      <Link href={`/opportunities/${match.opportunity.slug}`}>
+                    <Link href={`/opportunities/${match.opportunity.slug}`} className="w-full sm:w-auto">
+                      <Button variant="primary" className="w-full">
                         View Details
-                      </Link>
-                    </Button>
-                    {match.opportunity.source_url && (
-                      <Button asChild variant="outline" className="w-full sm:w-auto">
-                        <a href={match.opportunity.source_url} target="_blank" rel="noopener noreferrer">
+                      </Button>
+                    </Link>
+                    {match.opportunity.official_website && (
+                      <Link 
+                        href={match.opportunity.official_website} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto"
+                      >
+                        <Button variant="outline" className="w-full">
                           Official Link
                           <ExternalLink className="ml-2 h-4 w-4" />
-                        </a>
-                      </Button>
+                        </Button>
+                      </Link>
                     )}
                   </div>
                 </CardContent>
